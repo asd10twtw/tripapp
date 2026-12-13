@@ -5,6 +5,7 @@ import { Tab, Member, EventCategory, UserProfile, Trip } from '../types';
 import { ScheduleView } from './ScheduleView';
 import { MemberProfileModal } from './MemberProfileModal';
 import { TripCoverImage } from './TripCoverImage';
+import { ThemedBottomNav } from './ThemedBottomNav';
 import { Calendar, CircleDollarSign, BookOpen, ShoppingBag, Settings, LogOut, Download, FileSpreadsheet, ChevronLeft, ChevronRight, ChevronDown, Plus, Image as ImageIcon, UserPlus, UserCheck, Loader2, AlertCircle, Share2, Scissors, Check, X, Star, Award, MapPin, Heart, Compass, Plane, Tent, Ticket, Camera, Pencil, Sparkles, Footprints, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { collection, onSnapshot, doc, updateDoc, setDoc, getDocs, query, orderBy, addDoc, limit, arrayUnion, deleteDoc, writeBatch, where, getDoc, serverTimestamp } from 'firebase/firestore';
@@ -697,11 +698,11 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
 
   const displayTripName = trip?.name?.trim() || (user.profileTheme === 'hipster' ? 'Exploring' : 'SEOUL GO');
   const tripTitleSizeClass =
-    displayTripName.length <= 8
+    displayTripName.length <= 7
       ? 'text-2xl'
-      : displayTripName.length <= 14
-      ? 'text-xl'
-      : 'text-lg';
+      : displayTripName.length <= 12
+      ? 'text-[18px]'
+      : 'text-base';
 
   const tabFallback = (
     <div className="flex-1 flex items-center justify-center">
@@ -930,6 +931,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
             onClose={() => setViewingProfileId(null)}
             initialName={members.find(m => m.id === viewingProfileId)?.name}
             initialAvatar={members.find(m => m.id === viewingProfileId)?.avatar}
+            currentTheme={user.profileTheme}
+            currentThemeColor={user.themeColor}
           />
         )}
       </AnimatePresence>
@@ -949,71 +952,39 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
       </main>
 
       {/* Bottom Navigation */}
-      <div className={`fixed bottom-0 left-0 right-0 max-w-md mx-auto z-[60] ${user.profileTheme === 'handdrawn' ? 'px-0 bottom-0' : 'px-5 bottom-3'}`}>
-        <nav 
-          className={`
-            ${user.profileTheme === 'handdrawn' ? 
-              'bg-white/95 backdrop-blur-md rounded-none border-t-[1.5px] flex items-stretch p-1 relative overflow-visible border-[#4B3F35]/15 shadow-[0_-12px_40px_rgba(75,63,53,0.12)]' : 
-              user.profileTheme === 'midnight' ? 'backdrop-blur-xl rounded-[24px] border flex pb-1' :
-              user.profileTheme === 'y2k' ? 'rounded-[8px] border-[1.5px] flex pb-1' :
-              user.profileTheme === 'pop' ? 'rounded-[12px] border-[1.5px] flex pb-1' :
-              user.profileTheme === 'film' ? 'rounded-[12px] border flex pb-1' :
-              user.profileTheme === 'sapphire' ? 'backdrop-blur-xl rounded-[24px] border-[1.5px] flex pb-1' :
-              user.profileTheme === 'hipster' ? 'backdrop-blur-md border border-stone-100 shadow-sm rounded-2xl flex pb-1' :
-              'backdrop-blur-md rounded-[24px] shadow-nav border border-slate-100/50 flex pb-1'} 
-            justify-between
-          `}
-          style={{ 
-            backgroundColor:
-              user.profileTheme === 'handdrawn'
-                ? undefined
-                : user.profileTheme === 'midnight'
-                ? 'rgba(15, 23, 42, 0.9)'
-                : user.profileTheme === 'y2k'
-                ? '#F8FAFC'
-                : user.profileTheme === 'pop'
-                ? '#FFFFFF'
-                : user.profileTheme === 'film'
-                ? '#FBF8F3'
-                : user.profileTheme === 'sapphire'
-                ? 'rgba(255, 255, 255, 0.8)'
-                : 'rgba(255, 255, 255, 0.95)',
-            borderColor:
-              user.profileTheme === 'handdrawn'
-                ? undefined
-                : user.profileTheme === 'midnight'
-                ? 'rgba(148, 163, 184, 0.22)'
-                : user.profileTheme === 'y2k'
-                ? '#94A3B8'
-                : user.profileTheme === 'pop'
-                ? '#18181B'
-                : user.profileTheme === 'film'
-                ? '#23201E'
-                : user.profileTheme === 'sapphire'
-                ? 'rgba(37, 99, 235, 0.22)'
-                : 'rgba(0, 0, 0, 0.06)',
-            boxShadow:
-              user.profileTheme === 'handdrawn'
-                ? undefined
-                : user.profileTheme === 'midnight'
-                ? '0 10px 30px rgba(2, 6, 23, 0.55)'
-                : user.profileTheme === 'y2k'
-                ? '2.5px 2.5px 0 rgba(100, 116, 139, 0.26)'
-                : user.profileTheme === 'pop'
-                ? '3px 3px 0 #18181B'
-                : user.profileTheme === 'film'
-                ? '0 6px 20px rgba(35, 32, 30, 0.12)'
-                : user.profileTheme === 'sapphire'
-                ? '0 8px 28px rgba(29, 95, 214, 0.18)'
-                : '0 8px 30px rgba(0,0,0,0.06)'
-          }}
-        >
-          <NavButton active={activeTab === Tab.SCHEDULE} onClick={() => setActiveTab(Tab.SCHEDULE)} icon={Calendar} label="行程" theme={user.profileTheme} />
-          <NavButton active={activeTab === Tab.EXPENSE} onClick={() => setActiveTab(Tab.EXPENSE)} icon={CircleDollarSign} label="記帳" theme={user.profileTheme} />
-          <NavButton active={activeTab === Tab.PLANNING} onClick={() => setActiveTab(Tab.PLANNING)} icon={ShoppingBag} label="購物" theme={user.profileTheme} />
-          <NavButton active={activeTab === Tab.JOURNAL} onClick={() => setActiveTab(Tab.JOURNAL)} icon={BookOpen} label="日誌" theme={user.profileTheme} />
-        </nav>
-      </div>
+      <ThemedBottomNav
+        theme={user.profileTheme}
+        items={[
+          {
+            id: Tab.SCHEDULE,
+            label: '行程',
+            icon: Calendar,
+            active: activeTab === Tab.SCHEDULE,
+            onClick: () => setActiveTab(Tab.SCHEDULE),
+          },
+          {
+            id: Tab.EXPENSE,
+            label: '記帳',
+            icon: CircleDollarSign,
+            active: activeTab === Tab.EXPENSE,
+            onClick: () => setActiveTab(Tab.EXPENSE),
+          },
+          {
+            id: Tab.PLANNING,
+            label: '購物',
+            icon: ShoppingBag,
+            active: activeTab === Tab.PLANNING,
+            onClick: () => setActiveTab(Tab.PLANNING),
+          },
+          {
+            id: Tab.JOURNAL,
+            label: '日誌',
+            icon: BookOpen,
+            active: activeTab === Tab.JOURNAL,
+            onClick: () => setActiveTab(Tab.JOURNAL),
+          },
+        ]}
+      />
 
       {/* Image Cropper Modal */}
       <AnimatePresence>
@@ -1674,14 +1645,6 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
   );
 };
 
-interface NavButtonProps {
-  active: boolean;
-  onClick: () => void;
-  icon: any;
-  label: string;
-  theme?: string;
-}
-
 const MemberNameInput = ({ member, onUpdate }: { member: Member, onUpdate: (id: string, name: string) => void }) => {
   const [localName, setLocalName] = useState(member.name);
   
@@ -1701,47 +1664,5 @@ const MemberNameInput = ({ member, onUpdate }: { member: Member, onUpdate: (id: 
       }}
       className="flex-1 bg-transparent border-none outline-none font-bold text-slate-700 text-sm"
     />
-  );
-};
-
-const NavButton: React.FC<NavButtonProps> = ({ active, onClick, icon: Icon, label, theme }) => {
-  const isHanddrawn = theme === 'handdrawn';
-  const isHipster = theme === 'hipster';
-  const isWatercolor = theme === 'watercolor';
-  
-  if (isHanddrawn) {
-    return (
-      <button 
-        onClick={onClick} 
-        className={`flex flex-col items-center justify-center flex-1 py-2 group relative font-handdrawn transition-all`}
-      >
-        <div className={`transition-all duration-300 flex items-center justify-center mb-0.5 ${active ? 'scale-110' : 'text-stone-300 opacity-80'}`} style={{ color: active ? 'var(--brand-color)' : undefined }}>
-          <Icon size={20} strokeWidth={active ? 2.5 : 2} />
-        </div>
-        <span className={`text-[9px] font-black tracking-widest transition-colors duration-300 ${active ? '' : 'text-stone-300'}`} style={{ color: active ? 'var(--brand-color)' : undefined }}>
-          {label}
-        </span>
-        {active && (
-          <div className="absolute -bottom-1 w-6 h-[2px] rounded-full" style={{ clipPath: 'polygon(1% 40%, 99% 2%, 96% 100%, 4% 90%)', backgroundColor: 'var(--brand-color)', opacity: 0.3 }} />
-        )}
-      </button>
-    );
-  }
-
-  return (
-    <button onClick={onClick} className={`flex flex-col items-center justify-center flex-1 py-2 group relative ${isHipster ? 'font-hipster' : isWatercolor ? 'font-sans italic' : ''}`}>
-      <div className={`transition-all duration-300 flex items-center justify-center w-8 h-8 ${active ? 'scale-110' : 'text-stone-300 group-active:scale-90'}`} style={{ color: active ? 'var(--brand-color)' : (isWatercolor ? '#A5C4D4' : undefined) }}>
-        <Icon size={20} strokeWidth={active ? 2 : 1.5} />
-      </div>
-      <span className={`text-[9px] font-bold mt-0.5 transition-colors duration-300 ${active ? '' : (isWatercolor ? 'text-sky-200' : 'text-stone-300')}`} style={{ color: active ? 'var(--brand-color)' : undefined }}>
-        {label}
-      </span>
-      {active && !isHipster && (
-        <motion.div layoutId="nav-active" className="absolute -bottom-1 w-1 h-1 rounded-full" style={{ backgroundColor: 'var(--brand-color)' }} />
-      )}
-      {active && isHipster && (
-        <div className="absolute top-1 right-4 w-1 h-1 rounded-full" style={{ backgroundColor: 'var(--brand-color)' }} />
-      )}
-    </button>
   );
 };

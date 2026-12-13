@@ -259,6 +259,349 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
       );
     }
 
+    if (currentTheme === 'film') {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: index * 0.08 }}
+          onClick={() => onSelectTrip(trip.id)}
+          className="rounded-[6px] overflow-hidden group cursor-pointer active:scale-[0.98] transition-all relative"
+          style={{
+            backgroundColor: '#FBF8F3',
+            border: '1px solid rgba(35, 32, 30, 0.28)',
+            boxShadow: '0 6px 18px rgba(35, 32, 30, 0.08)',
+          }}
+        >
+          {/* Top 35mm film sprocket strip */}
+          <div
+            className="h-2 w-full flex items-center justify-between px-2"
+            style={{ backgroundColor: '#23201E' }}
+          >
+            {Array.from({ length: isCompact ? 8 : 14 }).map((_, i) => (
+              <span
+                key={i}
+                className="w-1.5 h-1 rounded-[1px]"
+                style={{ backgroundColor: '#FBF8F3', opacity: 0.88 }}
+              />
+            ))}
+          </div>
+
+          <div className={isCompact ? 'p-1.5' : 'p-2'}>
+            <div className={`${isCompact ? 'aspect-[4/3]' : 'h-40'} relative overflow-hidden rounded-[2px]`}>
+              <TripCoverImage
+                src={trip.coverImage}
+                alt={trip.name}
+                seed={trip.id || trip.name}
+                className="w-full h-full object-cover contrast-[1.04] saturate-[0.92] group-hover:scale-105 transition-transform duration-1000"
+              />
+              <div
+                className="absolute inset-0"
+                style={{ background: 'linear-gradient(to top, rgba(20, 17, 15, 0.78), rgba(20, 17, 15, 0.14) 55%, transparent)' }}
+              />
+              <div
+                className="absolute top-2 right-2.5 text-[9px] font-mono font-bold tracking-widest px-1.5 py-0.5 rounded-[2px]"
+                style={{ backgroundColor: 'rgba(35, 32, 30, 0.72)', color: '#FBF8F3' }}
+              >
+                {String(index + 1).padStart(2, '0')}A
+              </div>
+              <div className="absolute bottom-3 left-3.5 right-3.5">
+                <h3
+                  className={`${isCompact ? 'text-xs' : 'text-base'} font-black leading-tight mb-1 truncate`}
+                  style={{ color: '#FBF8F3' }}
+                >
+                  {trip.name}
+                </h3>
+                <div
+                  className="flex items-center gap-2.5 text-[10px] font-mono tracking-wider"
+                  style={{ color: 'rgba(251, 248, 243, 0.88)' }}
+                >
+                  <span className="flex items-center gap-1">
+                    <Calendar size={10} /> {trip.startDate.replace(/-/g, '.')}
+                  </span>
+                  {trip.city && (
+                    <span className="flex items-center gap-1 truncate">
+                      <MapPin size={10} /> {trip.city}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom 35mm film sprocket strip */}
+          <div
+            className="h-2 w-full flex items-center justify-between px-2"
+            style={{ backgroundColor: '#23201E' }}
+          >
+            {Array.from({ length: isCompact ? 8 : 14 }).map((_, i) => (
+              <span
+                key={i}
+                className="w-1.5 h-1 rounded-[1px]"
+                style={{ backgroundColor: '#FBF8F3', opacity: 0.88 }}
+              />
+            ))}
+          </div>
+        </motion.div>
+      );
+    }
+
+    if (currentTheme === 'y2k') {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: index * 0.08 }}
+          onClick={() => onSelectTrip(trip.id)}
+          className="rounded-lg overflow-hidden group cursor-pointer active:scale-[0.98] transition-all relative"
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '1.5px solid #94A3B8',
+            boxShadow: '2.5px 2.5px 0 rgba(100, 116, 139, 0.25)',
+          }}
+        >
+          {/* Retro computer window title bar */}
+          <div
+            className="h-7 px-2.5 flex items-center justify-between"
+            style={{
+              background: 'linear-gradient(90deg, #DBEAFE 0%, #E9D5FF 55%, #E0E7FF 100%)',
+              borderBottom: '1.5px solid #94A3B8',
+            }}
+          >
+            <span
+              className="text-[10px] font-mono font-black tracking-wider truncate"
+              style={{ color: '#334155' }}
+            >
+              TRIP_FILE.IMG
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              {['─', '□', '×'].map((symbol) => (
+                <span
+                  key={symbol}
+                  className="w-4 h-4 rounded-[3px] flex items-center justify-center text-[9px] font-black leading-none"
+                  style={{
+                    backgroundColor: '#FFFFFF',
+                    border: '1px solid #94A3B8',
+                    color: '#475569',
+                  }}
+                >
+                  {symbol}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className={`${isCompact ? 'aspect-[4/3]' : 'h-40'} relative overflow-hidden`}>
+            <TripCoverImage
+              src={trip.coverImage}
+              alt={trip.name}
+              seed={trip.id || trip.name}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000"
+            />
+            <div
+              className="absolute inset-0"
+              style={{ background: 'linear-gradient(to top, rgba(30, 41, 59, 0.72), rgba(30, 41, 59, 0.12) 55%, transparent)' }}
+            />
+            <div className="absolute bottom-3.5 left-4 right-4">
+              <h3
+                className={`${isCompact ? 'text-xs' : 'text-base'} font-black leading-tight mb-1 truncate`}
+                style={{ color: '#FFFFFF' }}
+              >
+                {trip.name}
+              </h3>
+              <div
+                className="flex items-center gap-3 text-[10px] font-mono font-bold"
+                style={{ color: 'rgba(241, 245, 249, 0.9)' }}
+              >
+                <span className="flex items-center gap-1">
+                  <Calendar size={10} /> {trip.startDate.replace(/-/g, '.')}
+                </span>
+                {trip.city && (
+                  <span className="flex items-center gap-1 truncate">
+                    <MapPin size={10} /> {trip.city}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      );
+    }
+
+    if (currentTheme === 'pop') {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: index * 0.08 }}
+          onClick={() => onSelectTrip(trip.id)}
+          className="rounded-[14px] overflow-hidden group cursor-pointer active:scale-[0.98] transition-all relative"
+          style={{
+            backgroundColor: '#FFFFFF',
+            border: '1.5px solid #18181B',
+            boxShadow: '3px 3px 0 #18181B',
+          }}
+        >
+          <div className={`${isCompact ? 'aspect-[4/3]' : 'h-44'} relative overflow-hidden`}>
+            <TripCoverImage
+              src={trip.coverImage}
+              alt={trip.name}
+              seed={trip.id || trip.name}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000"
+            />
+            <div
+              className="absolute inset-0"
+              style={{ background: 'linear-gradient(to top, rgba(24, 24, 27, 0.8), rgba(24, 24, 27, 0.14) 55%, transparent)' }}
+            />
+            <div className="absolute bottom-3.5 left-4 right-4">
+              <h3
+                className={`${isCompact ? 'text-xs' : 'text-base'} font-black leading-tight mb-2 truncate`}
+                style={{ color: '#FFFFFF' }}
+              >
+                {trip.name}
+              </h3>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black"
+                  style={{
+                    backgroundColor: '#FEF08A',
+                    color: '#18181B',
+                    border: '1.5px solid #18181B',
+                    boxShadow: '1.5px 1.5px 0 #18181B',
+                  }}
+                >
+                  <Calendar size={9} /> {trip.startDate.replace(/-/g, '.')}
+                </span>
+                {trip.city && (
+                  <span
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black max-w-[140px] truncate"
+                    style={{
+                      backgroundColor: '#BAE6FD',
+                      color: '#18181B',
+                      border: '1.5px solid #18181B',
+                      boxShadow: '1.5px 1.5px 0 #18181B',
+                    }}
+                  >
+                    <MapPin size={9} className="shrink-0" /> <span className="truncate">{trip.city}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      );
+    }
+
+    if (currentTheme === 'sapphire') {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: index * 0.08 }}
+          onClick={() => onSelectTrip(trip.id)}
+          className="rounded-[28px] overflow-hidden group cursor-pointer active:scale-[0.98] transition-all relative"
+          style={{
+            backgroundColor: 'rgba(255, 255, 255, 0.85)',
+            border: '1.5px solid rgba(59, 130, 246, 0.34)',
+            boxShadow: '0 8px 26px rgba(29, 95, 214, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+          }}
+        >
+          <div className={`${isCompact ? 'aspect-[4/3]' : 'h-44'} relative overflow-hidden`}>
+            <TripCoverImage
+              src={trip.coverImage}
+              alt={trip.name}
+              seed={trip.id || trip.name}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000"
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background: 'linear-gradient(to top, rgba(15, 42, 102, 0.78), rgba(29, 95, 214, 0.2) 55%, rgba(219, 234, 254, 0.08))',
+              }}
+            />
+            <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between">
+              <div className="flex-1 min-w-0">
+                <h3
+                  className={`${isCompact ? 'text-xs' : 'text-base'} font-black leading-tight mb-1 truncate`}
+                  style={{ color: '#FFFFFF', textShadow: '0 2px 10px rgba(15, 42, 102, 0.35)' }}
+                >
+                  {trip.name}
+                </h3>
+                <div
+                  className="flex items-center gap-3 text-[9px] font-bold"
+                  style={{ color: 'rgba(219, 234, 254, 0.94)' }}
+                >
+                  <span className="flex items-center gap-1">
+                    <Calendar size={10} /> {trip.startDate.replace(/-/g, '.')}
+                  </span>
+                  {trip.city && (
+                    <span className="flex items-center gap-1 truncate">
+                      <MapPin size={10} /> {trip.city}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      );
+    }
+
+    if (currentTheme === 'midnight') {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: index * 0.08 }}
+          onClick={() => onSelectTrip(trip.id)}
+          className="rounded-[28px] overflow-hidden group cursor-pointer active:scale-[0.98] transition-all relative"
+          style={{
+            backgroundColor: '#0F172A',
+            border: '1px solid rgba(148, 163, 184, 0.28)',
+            boxShadow: '0 10px 28px rgba(2, 6, 23, 0.55), 0 0 18px rgba(96, 165, 250, 0.1)',
+          }}
+        >
+          <div className={`${isCompact ? 'aspect-[4/3]' : 'h-44'} relative overflow-hidden`}>
+            <TripCoverImage
+              src={trip.coverImage}
+              alt={trip.name}
+              seed={trip.id || trip.name}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000"
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background: 'linear-gradient(to top, rgba(2, 6, 23, 0.88), rgba(15, 23, 42, 0.26) 55%, rgba(15, 23, 42, 0.12))',
+              }}
+            />
+            <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between">
+              <div className="flex-1 min-w-0">
+                <h3
+                  className={`${isCompact ? 'text-xs' : 'text-base'} font-black leading-tight mb-1 truncate`}
+                  style={{ color: '#F8FAFC', textShadow: '0 2px 12px rgba(2, 6, 23, 0.65)' }}
+                >
+                  {trip.name}
+                </h3>
+                <div
+                  className="flex items-center gap-3 text-[9px] font-bold"
+                  style={{ color: '#CBD5E1' }}
+                >
+                  <span className="flex items-center gap-1">
+                    <Calendar size={10} /> {trip.startDate.replace(/-/g, '.')}
+                  </span>
+                  {trip.city && (
+                    <span className="flex items-center gap-1 truncate">
+                      <MapPin size={10} /> {trip.city}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      );
+    }
+
     return (
       <motion.div
         initial={{ opacity: 0, y: 20 }}

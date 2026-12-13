@@ -632,6 +632,88 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
     return () => window.removeEventListener('message', handleMessage);
   }, [user.uid]);
 
+  const isMidnight = activeThemeId === 'midnight';
+  const isFilm = activeThemeId === 'film';
+  const isY2k = activeThemeId === 'y2k';
+  const isPop = activeThemeId === 'pop';
+  const isSapphire = activeThemeId === 'sapphire';
+
+  const profileCardStyle: React.CSSProperties | undefined = isFilm
+    ? {
+        backgroundColor: '#FBF8F3',
+        border: '1px solid rgba(35, 32, 30, 0.25)',
+        boxShadow: '0 4px 16px rgba(35, 32, 30, 0.08)',
+      }
+    : isY2k
+    ? {
+        backgroundColor: '#FFFFFF',
+        border: '1.5px solid #94A3B8',
+        boxShadow: '2.5px 2.5px 0 rgba(100, 116, 139, 0.22)',
+      }
+    : isPop
+    ? {
+        backgroundColor: '#FFFFFF',
+        border: '1.5px solid #18181B',
+        boxShadow: '3px 3px 0 #18181B',
+      }
+    : isSapphire
+    ? {
+        backgroundColor: 'rgba(255, 255, 255, 0.8)',
+        border: '1px solid rgba(59, 130, 246, 0.2)',
+        boxShadow: '0 6px 24px rgba(29, 95, 214, 0.1)',
+      }
+    : isMidnight
+    ? {
+        backgroundColor: 'rgba(30, 41, 59, 0.85)',
+        border: '1px solid rgba(51, 65, 85, 0.7)',
+        boxShadow: '0 10px 30px rgba(2, 6, 23, 0.45)',
+      }
+    : undefined;
+
+  const settingsCardStyle: React.CSSProperties | undefined = isFilm
+    ? {
+        backgroundColor: '#FBF8F3',
+        border: '1px solid rgba(35, 32, 30, 0.22)',
+        boxShadow: '0 4px 14px rgba(35, 32, 30, 0.07)',
+      }
+    : isY2k
+    ? {
+        backgroundColor: '#FFFFFF',
+        border: '1.5px solid #94A3B8',
+        boxShadow: '2.5px 2.5px 0 rgba(100, 116, 139, 0.22)',
+      }
+    : isPop
+    ? {
+        backgroundColor: '#FFFFFF',
+        border: '1.5px solid #18181B',
+        boxShadow: '3px 3px 0 #18181B',
+      }
+    : isSapphire
+    ? {
+        backgroundColor: 'rgba(255, 255, 255, 0.8)',
+        border: '1px solid rgba(59, 130, 246, 0.2)',
+        boxShadow: '0 6px 24px rgba(29, 95, 214, 0.1)',
+      }
+    : isMidnight
+    ? {
+        backgroundColor: 'rgba(30, 41, 59, 0.85)',
+        border: '1px solid rgba(51, 65, 85, 0.7)',
+        boxShadow: '0 10px 28px rgba(2, 6, 23, 0.4)',
+      }
+    : undefined;
+
+  const settingsDividerColor = isMidnight
+    ? 'rgba(51, 65, 85, 0.65)'
+    : isFilm
+    ? 'rgba(35, 32, 30, 0.12)'
+    : isY2k
+    ? 'rgba(148, 163, 184, 0.4)'
+    : isPop
+    ? 'rgba(24, 24, 27, 0.15)'
+    : isSapphire
+    ? 'rgba(59, 130, 246, 0.14)'
+    : undefined;
+
   return (
     <div className={`flex-1 min-h-0 overflow-y-auto no-scrollbar pb-32 pt-4 relative`}>
       <div className="px-6 pt-4 pb-6">
@@ -641,9 +723,56 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
           className={`relative transition-all duration-500 ${
             user.profileTheme === 'handdrawn' ? 'bg-white border-2 border-[#4B3F35] rotate-[0.5deg] p-6 pb-8 shadow-[8px_8px_0_0_rgba(75,63,53,0.05)]' : 
             user.profileTheme === 'hipster' ? 'rounded-none border border-stone-200 !p-8 bg-white shadow-sm' :
+            isFilm ? 'rounded-xl overflow-hidden' :
+            isY2k ? 'rounded-lg overflow-hidden' :
+            isPop ? 'rounded-[16px] p-5' :
+            isSapphire ? 'rounded-[28px] p-6 backdrop-blur-md overflow-hidden' :
+            isMidnight ? 'rounded-[28px] p-6 backdrop-blur-md overflow-hidden' :
             'bg-white rounded-[40px] p-6 shadow-soft border border-slate-50'
           }`}
+          style={profileCardStyle}
         >
+          {/* Film 35mm Top Sprocket Strip */}
+          {isFilm && (
+            <div className="h-2 w-full bg-[#23201E] px-2 flex items-center justify-between">
+              {Array.from({ length: 14 }).map((_, idx) => (
+                <span key={idx} className="w-2 h-1 rounded-[0.5px] bg-[#FBF8F3]/85" />
+              ))}
+            </div>
+          )}
+
+          {/* Y2K Retro Window Title Bar */}
+          {isY2k && (
+            <div
+              className="px-3 py-1.5 flex items-center justify-between"
+              style={{
+                background: 'linear-gradient(90deg, #C7D2FE 0%, #DDD6FE 55%, #E0E7FF 100%)',
+                borderBottom: '1.5px solid #94A3B8',
+              }}
+            >
+              <span className="text-[10px] font-mono font-black tracking-wider text-slate-700">
+                USER_PROFILE.EXE
+              </span>
+              <div className="flex items-center gap-1">
+                <span className="w-4 h-4 rounded-[2px] bg-white border border-slate-400 text-[9px] font-mono font-bold text-slate-600 flex items-center justify-center leading-none">─</span>
+                <span className="w-4 h-4 rounded-[2px] bg-white border border-slate-400 text-[8px] font-mono font-bold text-slate-600 flex items-center justify-center leading-none">□</span>
+                <span className="w-4 h-4 rounded-[2px] bg-white border border-slate-400 text-[9px] font-mono font-bold text-slate-600 flex items-center justify-center leading-none">×</span>
+              </div>
+            </div>
+          )}
+
+          {/* Sapphire Subtle Corner Sparkles */}
+          {isSapphire && (
+            <>
+              <div className="absolute top-3.5 right-4 pointer-events-none opacity-35" style={{ color: '#2563EB' }}>
+                <Sparkles size={16} />
+              </div>
+              <div className="absolute bottom-3.5 right-6 pointer-events-none opacity-20" style={{ color: '#60A5FA' }}>
+                <Sparkles size={11} />
+              </div>
+            </>
+          )}
+
           {user.profileTheme === 'handdrawn' && (
             <>
               <div className="absolute top-4 right-6 text-rose-400 rotate-12 opacity-60"><Heart size={22} fill="currentColor" /></div>
@@ -710,34 +839,71 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
             </>
           )}
           
-          <div className={`flex relative z-10 ${user.profileTheme === 'hipster' ? 'flex-row items-center gap-6' : 'items-center gap-6'}`}>
+          <div className={`flex relative z-10 ${user.profileTheme === 'hipster' ? 'flex-row items-center gap-6' : 'items-center gap-5'} ${isFilm || isY2k ? 'p-5' : ''}`}>
             <div className="relative shrink-0">
               {user.profileTheme === 'handdrawn' && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-16 h-6 washi-tape-grid bg-amber-200/60 rotate-[-2deg] z-20 border-x border-amber-300/20 shadow-sm" />
               )}
-              <div className={`
-                ${user.profileTheme === 'handdrawn' ? 'w-36 h-auto aspect-[3/4] rounded-none border-[1.5px] border-[#4B3F35]/10 p-2 pb-6 bg-white shadow-[4px_4px_15px_rgba(0,0,0,0.05)] overflow-hidden rotate-[-2deg]' :
-                  user.profileTheme === 'hipster' ? 'w-28 h-28 rounded-none border-2 border-stone-800 p-0.5 bg-white shadow-[6px_6px_0_0_rgba(28,25,23,0.05)] overflow-hidden' :
-                  'w-20 h-20 rounded-3xl p-0.5 bg-gradient-to-br from-sky-100 to-indigo-100 shadow-inner overflow-hidden'}
-              `}>
+              <div
+                className={`overflow-hidden ${
+                  user.profileTheme === 'handdrawn'
+                    ? 'w-36 h-auto aspect-[3/4] rounded-none border-[1.5px] border-[#4B3F35]/10 p-2 pb-6 bg-white shadow-[4px_4px_15px_rgba(0,0,0,0.05)] rotate-[-2deg]'
+                    : user.profileTheme === 'hipster'
+                    ? 'w-28 h-28 rounded-none border-2 border-stone-800 p-0.5 bg-white shadow-[6px_6px_0_0_rgba(28,25,23,0.05)]'
+                    : isFilm
+                    ? 'w-20 h-20 rounded-[4px] p-1 shadow-sm'
+                    : isY2k
+                    ? 'w-20 h-20 rounded-lg p-1'
+                    : isPop
+                    ? 'w-20 h-20 rounded-full p-0.5'
+                    : isSapphire
+                    ? 'w-20 h-20 rounded-full p-[2.5px]'
+                    : isMidnight
+                    ? 'w-20 h-20 rounded-full p-[2px]'
+                    : 'w-20 h-20 rounded-3xl p-0.5 bg-gradient-to-br from-sky-100 to-indigo-100 shadow-inner'
+                }`}
+                style={
+                  isFilm
+                    ? { backgroundColor: '#FFFFFF', border: '1px solid rgba(35, 32, 30, 0.32)' }
+                    : isY2k
+                    ? { backgroundColor: '#F4F6FC', border: '1.5px solid #94A3B8', boxShadow: '2px 2px 0 rgba(100,116,139,0.2)' }
+                    : isPop
+                    ? { backgroundColor: '#FFFFFF', border: '2px solid #18181B', boxShadow: '2px 2px 0 #18181B' }
+                    : isSapphire
+                    ? { background: 'linear-gradient(135deg, #93C5FD, #1D5FD6, #60A5FA)', boxShadow: '0 0 14px rgba(29, 95, 214, 0.28)' }
+                    : isMidnight
+                    ? { backgroundColor: 'rgba(15, 23, 42, 0.85)', border: '1.5px solid rgba(234, 179, 8, 0.65)', boxShadow: '0 0 14px rgba(234, 179, 8, 0.22)' }
+                    : undefined
+                }
+              >
                 <img 
                   src={user.photoURL || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + user.uid} 
                   alt={user.displayName} 
                   className={`${
                     user.profileTheme === 'handdrawn' ? 'w-full h-full object-cover border border-[#4B3F35]/5' : 
                     user.profileTheme === 'hipster' ? 'w-full h-full object-cover grayscale-[0.2] contrast-[1.1]' :
-                    'w-full h-full rounded-none object-cover'
+                    isFilm ? 'w-full h-full object-cover rounded-[2px] sepia-[0.08] contrast-[1.03]' :
+                    isY2k ? 'w-full h-full object-cover rounded-[5px]' :
+                    isPop || isSapphire || isMidnight ? 'w-full h-full object-cover rounded-full' :
+                    'w-full h-full rounded-[22px] object-cover'
                   }`}
+                  style={isSapphire ? { border: '1.5px solid #FFFFFF' } : undefined}
                 />
               </div>
               <button 
                 onClick={() => setIsEditingProfile(true)}
-                className={`absolute p-1.5 shadow-lg text-white border-2 border-white active:scale-95 transition-all z-30 ${
-                  user.profileTheme === 'handdrawn' ? '-bottom-1 -right-1 rounded-none' : 
-                  user.profileTheme === 'hipster' ? 'bottom-2 -right-2 bg-stone-700 rounded-none !border-stone-100 p-2' :
-                  '-bottom-1 -right-1 rounded-full'
+                className={`absolute p-1.5 shadow-lg text-white active:scale-95 transition-all z-30 ${
+                  user.profileTheme === 'handdrawn' ? '-bottom-1 -right-1 rounded-none border-2 border-white' : 
+                  user.profileTheme === 'hipster' ? 'bottom-2 -right-2 bg-stone-700 rounded-none border-2 !border-stone-100 p-2' :
+                  isPop ? '-bottom-1 -right-1 rounded-full border-[1.5px] border-zinc-900' :
+                  isMidnight ? '-bottom-1 -right-1 rounded-full border-2' :
+                  '-bottom-1 -right-1 rounded-full border-2 border-white'
                 }`} 
-                style={{ backgroundColor: user.profileTheme === 'handdrawn' ? '#4B3F35' : (user.profileTheme === 'hipster' ? undefined : 'var(--brand-color)') }}
+                style={{
+                  backgroundColor: user.profileTheme === 'handdrawn' ? '#4B3F35' : (user.profileTheme === 'hipster' ? undefined : 'var(--brand-color)'),
+                  borderColor: isMidnight ? '#1E293B' : isPop ? '#18181B' : undefined,
+                  boxShadow: isPop ? '1.5px 1.5px 0 #18181B' : undefined,
+                }}
               >
                 <Pencil size={user.profileTheme === 'hipster' ? 12 : 10} />
               </button>
@@ -745,46 +911,115 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
             
             <div className="flex-1 min-w-0">
               <div className={`flex items-center gap-2 ${user.profileTheme === 'handdrawn' ? 'justify-start pt-6' : 'justify-start'}`}>
-                <h1 className={`font-black tracking-tight truncate ${
-                  user.profileTheme === 'handdrawn' ? 'text-xl text-[#4B3F35] font-handdrawn' : 
-                  user.profileTheme === 'hipster' ? 'text-2xl text-stone-800 font-hipster uppercase tracking-[0.05em]' :
-                  'text-xl text-slate-800'
-                }`}>
+                <h1
+                  className={`font-black tracking-tight truncate ${
+                    user.profileTheme === 'handdrawn' ? 'text-xl text-[#4B3F35] font-handdrawn' : 
+                    user.profileTheme === 'hipster' ? 'text-2xl text-stone-800 font-hipster uppercase tracking-[0.05em]' :
+                    isFilm ? 'text-xl tracking-wide' :
+                    'text-xl'
+                  }`}
+                  style={
+                    isMidnight
+                      ? { color: '#F1F5F9' }
+                      : isFilm
+                      ? { color: '#23201E' }
+                      : isPop
+                      ? { color: '#18181B' }
+                      : isSapphire
+                      ? { color: '#0F2A66' }
+                      : isY2k
+                      ? { color: '#1E293B' }
+                      : user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster'
+                      ? { color: '#1E293B' }
+                      : undefined
+                  }
+                >
                   {user.displayName}
                 </h1>
                 {user.profileTheme === 'hipster' && <div className="hidden sm:block w-12 h-[1px] bg-stone-200" />}
               </div>
               
               {user.location && (
-                <div className={`flex items-center gap-1 mt-1 font-bold ${
-                  user.profileTheme === 'handdrawn' ? 'text-[10px] justify-start font-handdrawn' : 
-                  user.profileTheme === 'hipster' ? 'text-stone-400 text-[8px] font-hipster tracking-[0.2em] uppercase' :
-                  'text-slate-400 text-[10px]'
-                }`} style={user.profileTheme === 'handdrawn' ? { color: 'var(--brand-color)' } : {}}>
+                <div
+                  className={`flex items-center gap-1 mt-1 font-bold ${
+                    user.profileTheme === 'handdrawn' ? 'text-[10px] justify-start font-handdrawn' : 
+                    user.profileTheme === 'hipster' ? 'text-stone-400 text-[8px] font-hipster tracking-[0.2em] uppercase' :
+                    isFilm ? 'text-[10px] font-mono' :
+                    'text-[10px]'
+                  }`}
+                  style={
+                    user.profileTheme === 'handdrawn'
+                      ? { color: 'var(--brand-color)' }
+                      : isMidnight
+                      ? { color: '#94A3B8' }
+                      : isFilm
+                      ? { color: '#6B655E' }
+                      : isSapphire
+                      ? { color: '#4D6A9A' }
+                      : isPop
+                      ? { color: '#52525B' }
+                      : user.profileTheme !== 'hipster'
+                      ? { color: '#94A3B8' }
+                      : undefined
+                  }
+                >
                   <MapPin size={user.profileTheme === 'hipster' ? 10 : 9} />
                   <span className={user.profileTheme === 'handdrawn' ? 'tracking-[0.1em]' : ''}>{user.location}</span>
                 </div>
               )}
               
               {user.motto && (
-                <p className={`mt-3 text-xs font-medium leading-relaxed ${
-                  user.profileTheme === 'handdrawn' ? 'text-[10px] text-[#4B3F35]/80 italic font-handdrawn' : 
-                  user.profileTheme === 'hipster' ? 'text-[10px] text-stone-500 font-hipster italic border-l-2 border-stone-200 pl-3 mt-4' :
-                  'text-[10px] text-slate-500'
-                }`}>
+                <p
+                  className={`mt-2.5 text-xs font-medium leading-relaxed ${
+                    user.profileTheme === 'handdrawn' ? 'text-[10px] text-[#4B3F35]/80 italic font-handdrawn' : 
+                    user.profileTheme === 'hipster' ? 'text-[10px] text-stone-500 font-hipster italic border-l-2 border-stone-200 pl-3 mt-4' :
+                    'text-[10px]'
+                  }`}
+                  style={
+                    isMidnight
+                      ? { color: '#94A3B8' }
+                      : isFilm
+                      ? { color: '#57534E' }
+                      : isSapphire
+                      ? { color: '#475569' }
+                      : isPop
+                      ? { color: '#3F3F46' }
+                      : user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster'
+                      ? { color: '#64748B' }
+                      : undefined
+                  }
+                >
                   「{user.motto}」
                 </p>
               )}
 
-              {(user.profileTheme === 'minimalist' || !user.profileTheme || user.profileTheme === 'handdrawn') && user.interests && user.interests.length > 0 && (
+              {user.profileTheme !== 'hipster' && user.interests && user.interests.length > 0 && (
                 <div className={`mt-3 flex flex-wrap gap-1.5 ${user.profileTheme === 'handdrawn' ? 'font-handdrawn' : ''}`}>
                   {user.interests.map((interest, idx) => (
                     <span 
                       key={idx} 
                       className={`px-2 py-0.5 text-[9px] font-bold ${
                         user.profileTheme === 'handdrawn' ? 'bg-[#4B3F35]/5 text-[#4B3F35]/60 border border-[#4B3F35]/10' : 
+                        isFilm ? 'rounded-[3px] font-mono border' :
+                        isY2k ? 'rounded-[4px] font-mono border' :
+                        isPop ? 'rounded-md border border-zinc-900 font-black' :
+                        isSapphire ? 'rounded-full border' :
+                        isMidnight ? 'rounded-md border' :
                         'bg-slate-50 text-slate-400 border border-slate-100 rounded-md'
                       }`}
+                      style={
+                        isFilm
+                          ? { backgroundColor: '#F3EFE7', borderColor: 'rgba(35,32,30,0.2)', color: '#6B5344' }
+                          : isY2k
+                          ? { backgroundColor: '#EEF2FF', borderColor: '#94A3B8', color: 'var(--brand-color)' }
+                          : isPop
+                          ? { backgroundColor: '#FEF08A', color: '#18181B' }
+                          : isSapphire
+                          ? { backgroundColor: 'rgba(29, 95, 214, 0.08)', borderColor: 'rgba(59, 130, 246, 0.22)', color: '#1D5FD6' }
+                          : isMidnight
+                          ? { backgroundColor: 'rgba(15, 23, 42, 0.7)', borderColor: 'rgba(148, 163, 184, 0.25)', color: '#CBD5E1' }
+                          : undefined
+                      }
                     >
                       #{interest}
                     </span>
@@ -810,47 +1045,60 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
       <div className="px-6 pb-8">
         <div className={`grid ${user.profileTheme === 'handdrawn' ? 'grid-cols-2 gap-4' : 'grid-cols-2 gap-3'}`}>
           <StatCard 
-            icon={<Award size={18} className={user.profileTheme === 'handdrawn' ? 'text-amber-500' : user.profileTheme === 'hipster' ? 'text-stone-400' : 'text-sky-400'} />} 
+            index={0}
+            icon={<Award size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#E11D48' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-amber-500' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight ? '' : 'text-sky-400'} />} 
             value={trips.length} 
             label="旅行足跡" 
-            theme={user.profileTheme}
+            theme={activeThemeId}
           />
           <StatCard 
-            icon={<Calendar size={18} className={user.profileTheme === 'handdrawn' ? 'text-rose-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : 'text-indigo-400'} />} 
+            index={1}
+            icon={<Calendar size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#0284C7' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-rose-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight ? '' : 'text-indigo-400'} />} 
             value={totalTravelDays} 
             label="累積旅遊天數" 
-            theme={user.profileTheme}
+            theme={activeThemeId}
           />
           <StatCard 
-            icon={<MapPin size={18} className={user.profileTheme === 'handdrawn' ? 'text-sky-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : 'text-emerald-400'} />} 
+            index={2}
+            icon={<MapPin size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#059669' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-sky-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight ? '' : 'text-emerald-400'} />} 
             value={topCityStat} 
             label="最常去的城市" 
-            theme={user.profileTheme}
+            theme={activeThemeId}
           />
           <StatCard 
-            icon={<Wallet size={18} className={user.profileTheme === 'handdrawn' ? 'text-emerald-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : 'text-rose-400'} />} 
+            index={3}
+            icon={<Wallet size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#B45309' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-emerald-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight ? '' : 'text-rose-400'} />} 
             value={`$${annualSpending.toLocaleString()}`} 
             label="個人年度消費" 
-            theme={user.profileTheme}
+            theme={activeThemeId}
           />
         </div>
       </div>
 
       {/* Settings Section */}
       <div className="px-6 mt-2 pb-32">
-        <div className={`${
-          user.profileTheme === 'handdrawn' ? 'bg-white border border-[#4B3F35]/10 shadow-sm divide-y divide-[#4B3F35]/10' :
-          user.profileTheme === 'hipster' ? 'bg-white border border-stone-100 shadow-sm divide-y divide-stone-50' :
-          'rounded-[24px] shadow-soft overflow-hidden bg-white border border-slate-50 divide-y divide-slate-50'
-        }`}>
+        <div
+          className={`overflow-hidden ${
+            user.profileTheme === 'handdrawn' ? 'bg-white border border-[#4B3F35]/10 shadow-sm divide-y divide-[#4B3F35]/10' :
+            user.profileTheme === 'hipster' ? 'bg-white border border-stone-100 shadow-sm divide-y divide-stone-50' :
+            isFilm ? 'rounded-xl' :
+            isY2k ? 'rounded-lg' :
+            isPop ? 'rounded-[16px]' :
+            isSapphire ? 'rounded-[24px] backdrop-blur-md' :
+            isMidnight ? 'rounded-[24px] backdrop-blur-md' :
+            'rounded-[24px] shadow-soft bg-white border border-slate-50 divide-y divide-slate-50'
+          }`}
+          style={settingsCardStyle}
+        >
           {/* Theme Style Picker */}
-          <div className="relative">
+          <div className="relative" style={settingsDividerColor ? { borderBottom: `1px solid ${settingsDividerColor}` } : undefined}>
             <button 
               onClick={() => setShowThemePicker(!showThemePicker)}
               className={`w-full flex items-center gap-3 p-4 transition-colors ${
                 user.profileTheme === 'handdrawn' ? 'hover:bg-stone-50/50' : 
                 user.profileTheme === 'hipster' ? 'hover:bg-stone-50/50' :
-                'hover:bg-slate-50'
+                isMidnight ? 'hover:bg-slate-700/35' :
+                'hover:bg-black/[0.02]'
               }`}
             >
               <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
@@ -859,29 +1107,47 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                 <Award size={16} />
               </div>
               <div className="flex-1 text-left">
-                <p className={`text-xs font-black ${
-                  user.profileTheme === 'handdrawn' ? 'text-stone-700' : 
-                  user.profileTheme === 'hipster' ? 'text-stone-600 font-hipster' :
-                  'text-slate-800'
-                }`}>頁面風格</p>
-                <p className={`text-[9px] font-bold ${
-                  user.profileTheme === 'handdrawn' ? 'text-stone-400' : 
-                  user.profileTheme === 'hipster' ? 'text-stone-400 font-hipster' :
-                  'text-slate-400'
-                }`}>切換不同的視覺主題</p>
+                <p
+                  className={`text-xs font-black ${
+                    user.profileTheme === 'handdrawn' ? 'text-stone-700' : 
+                    user.profileTheme === 'hipster' ? 'text-stone-600 font-hipster' :
+                    ''
+                  }`}
+                  style={
+                    isMidnight ? { color: '#F1F5F9' } :
+                    isFilm ? { color: '#23201E' } :
+                    isPop ? { color: '#18181B' } :
+                    user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster' ? { color: '#1E293B' } : undefined
+                  }
+                >頁面風格</p>
+                <p
+                  className={`text-[9px] font-bold ${
+                    user.profileTheme === 'handdrawn' ? 'text-stone-400' : 
+                    user.profileTheme === 'hipster' ? 'text-stone-400 font-hipster' :
+                    ''
+                  }`}
+                  style={
+                    isMidnight ? { color: '#94A3B8' } :
+                    isFilm ? { color: '#6B655E' } :
+                    user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster' ? { color: '#94A3B8' } : undefined
+                  }
+                >切換不同的視覺主題</p>
               </div>
-              <span className={`text-xs font-bold mr-1 ${
-                user.profileTheme === 'handdrawn' ? 'text-stone-400' : 
-                user.profileTheme === 'hipster' ? 'text-stone-400 font-hipster italic' :
-                'text-slate-400'
-              }`}>
+              <span
+                className={`text-xs font-bold mr-1 ${
+                  user.profileTheme === 'handdrawn' ? 'text-stone-400' : 
+                  user.profileTheme === 'hipster' ? 'text-stone-400 font-hipster italic' :
+                  ''
+                }`}
+                style={
+                  isMidnight ? { color: '#CBD5E1' } :
+                  isFilm ? { color: '#6B655E' } :
+                  user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster' ? { color: '#94A3B8' } : undefined
+                }
+              >
                 {profileThemes.find(t => t.id === (user.profileTheme || 'minimalist'))?.name || '極簡現代'}
               </span>
-              <ChevronRight size={14} className={`${
-                user.profileTheme === 'handdrawn' ? 'text-stone-300' : 
-                user.profileTheme === 'hipster' ? 'text-stone-300' :
-                'text-slate-200'
-              } transition-transform ${showThemePicker ? 'rotate-90' : ''}`} />
+              <ChevronRight size={14} className={`transition-transform ${showThemePicker ? 'rotate-90' : ''}`} style={{ color: isMidnight ? '#64748B' : '#CBD5E1' }} />
             </button>
             
             <AnimatePresence>
@@ -890,13 +1156,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: 'auto', opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
-                  className="overflow-hidden px-3.5 pb-4 border-t border-slate-100 shadow-inner"
+                  className="overflow-hidden px-3.5 pb-4 shadow-inner"
                   style={
-                    user.profileTheme === 'midnight'
-                      ? { backgroundColor: 'rgba(15, 23, 42, 0.55)' }
+                    isMidnight
+                      ? { backgroundColor: 'rgba(15, 23, 42, 0.75)', borderTop: '1px solid rgba(51, 65, 85, 0.65)' }
+                      : isFilm
+                      ? { backgroundColor: '#F3EFE7', borderTop: '1px solid rgba(35, 32, 30, 0.12)' }
                       : user.profileTheme === 'handdrawn'
-                      ? { backgroundColor: 'rgba(var(--brand-color-rgb), 0.06)' }
-                      : { backgroundColor: 'rgba(248, 250, 252, 0.7)' }
+                      ? { backgroundColor: 'rgba(var(--brand-color-rgb), 0.06)', borderTop: '1px solid rgba(75, 63, 53, 0.08)' }
+                      : { backgroundColor: 'rgba(248, 250, 252, 0.7)', borderTop: '1px solid rgba(226, 232, 240, 0.6)' }
                   }
                 >
                   <div className="grid grid-cols-2 gap-2.5 pt-3">
@@ -910,14 +1178,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                           className={`group flex flex-col gap-2 p-2 rounded-2xl transition-all border-2 text-left active:scale-[0.98] ${
                             isActive
                               ? 'shadow-sm'
-                              : 'border-transparent hover:border-slate-200/80'
+                              : 'border-transparent hover:border-slate-400/30'
                           }`}
                           style={{
                             borderColor: isActive ? 'var(--brand-color)' : undefined,
                             backgroundColor: isActive
-                              ? 'rgba(var(--brand-color-rgb), 0.08)'
-                              : user.profileTheme === 'midnight'
-                              ? 'rgba(30, 41, 59, 0.65)'
+                              ? isMidnight
+                                ? 'rgba(var(--brand-color-rgb), 0.16)'
+                                : 'rgba(var(--brand-color-rgb), 0.08)'
+                              : isMidnight
+                              ? 'rgba(30, 41, 59, 0.85)'
+                              : isFilm
+                              ? '#FBF8F3'
                               : 'rgba(255, 255, 255, 0.85)',
                           }}
                         >
@@ -1062,7 +1334,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                             <span
                               className={`text-[11px] font-black truncate ${
                                 user.profileTheme === 'hipster' ? 'font-hipster' : ''
-                              } text-slate-700`}
+                              }`}
+                              style={{ color: isMidnight ? '#F1F5F9' : isFilm ? '#23201E' : '#334155' }}
                             >
                               {theme.name}
                             </span>
@@ -1077,13 +1350,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
           </div>
 
           {/* Theme Color Picker */}
-          <div className="relative">
+          <div className="relative" style={settingsDividerColor ? { borderBottom: `1px solid ${settingsDividerColor}` } : undefined}>
             <button 
               onClick={() => setShowColorPicker(!showColorPicker)}
               className={`w-full flex items-center gap-3 p-4 transition-colors ${
                 user.profileTheme === 'handdrawn' ? 'hover:bg-stone-50/50' : 
                 user.profileTheme === 'hipster' ? 'hover:bg-stone-50/50' :
-                'hover:bg-slate-50'
+                isMidnight ? 'hover:bg-slate-700/35' :
+                'hover:bg-black/[0.02]'
               }`}
             >
               <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
@@ -1094,26 +1368,40 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                 <Moon size={16} />
               </div>
               <div className="flex-1 text-left">
-                <p className={`text-xs font-black ${
-                  user.profileTheme === 'handdrawn' ? 'text-stone-700' : 
-                  user.profileTheme === 'hipster' ? 'text-stone-600 font-hipster' :
-                  'text-slate-800'
-                }`}>主題顏色</p>
-                <p className={`text-[9px] font-bold ${
-                  user.profileTheme === 'handdrawn' ? 'text-stone-400' : 
-                  user.profileTheme === 'hipster' ? 'text-stone-400 font-hipster' :
-                  'text-slate-400'
-                }`}>「{activeThemeMeta.name}」專屬配色</p>
+                <p
+                  className={`text-xs font-black ${
+                    user.profileTheme === 'handdrawn' ? 'text-stone-700' : 
+                    user.profileTheme === 'hipster' ? 'text-stone-600 font-hipster' :
+                    ''
+                  }`}
+                  style={
+                    isMidnight ? { color: '#F1F5F9' } :
+                    isFilm ? { color: '#23201E' } :
+                    isPop ? { color: '#18181B' } :
+                    user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster' ? { color: '#1E293B' } : undefined
+                  }
+                >主題顏色</p>
+                <p
+                  className={`text-[9px] font-bold ${
+                    user.profileTheme === 'handdrawn' ? 'text-stone-400' : 
+                    user.profileTheme === 'hipster' ? 'text-stone-400 font-hipster' :
+                    ''
+                  }`}
+                  style={
+                    isMidnight ? { color: '#94A3B8' } :
+                    isFilm ? { color: '#6B655E' } :
+                    user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster' ? { color: '#94A3B8' } : undefined
+                  }
+                >「{activeThemeMeta.name}」專屬配色</p>
               </div>
               <div 
-                className={`w-4 h-4 rounded-full border ${user.profileTheme === 'handdrawn' ? 'border-[#4B3F35]/20' : user.profileTheme === 'hipster' ? 'border-stone-200' : 'border-slate-200'}`} 
-                style={{ backgroundColor: user.themeColor || activeThemeMeta.defaultColor }}
+                className="w-4 h-4 rounded-full border"
+                style={{
+                  backgroundColor: user.themeColor || activeThemeMeta.defaultColor,
+                  borderColor: isMidnight ? 'rgba(148, 163, 184, 0.4)' : isPop ? '#18181B' : 'rgba(148, 163, 184, 0.35)',
+                }}
               />
-              <ChevronRight size={14} className={`${
-                user.profileTheme === 'handdrawn' ? 'text-stone-400' : 
-                user.profileTheme === 'hipster' ? 'text-stone-300' :
-                'text-slate-200'
-              } transition-transform ${showColorPicker ? 'rotate-90' : ''}`} />
+              <ChevronRight size={14} className={`transition-transform ${showColorPicker ? 'rotate-90' : ''}`} style={{ color: isMidnight ? '#64748B' : '#CBD5E1' }} />
             </button>
             
             <AnimatePresence>
@@ -1122,13 +1410,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: 'auto', opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
-                  className="overflow-hidden px-4 pb-4 border-t border-slate-50 shadow-inner"
+                  className="overflow-hidden px-4 pb-4 shadow-inner"
                   style={
-                    user.profileTheme === 'midnight'
-                      ? { backgroundColor: 'rgba(15, 23, 42, 0.55)' }
+                    isMidnight
+                      ? { backgroundColor: 'rgba(15, 23, 42, 0.75)', borderTop: '1px solid rgba(51, 65, 85, 0.65)' }
+                      : isFilm
+                      ? { backgroundColor: '#F3EFE7', borderTop: '1px solid rgba(35, 32, 30, 0.12)' }
                       : user.profileTheme === 'handdrawn'
-                      ? { backgroundColor: 'rgba(var(--brand-color-rgb), 0.08)' }
-                      : { backgroundColor: 'rgba(248, 250, 252, 0.7)' }
+                      ? { backgroundColor: 'rgba(var(--brand-color-rgb), 0.08)', borderTop: '1px solid rgba(75, 63, 53, 0.08)' }
+                      : { backgroundColor: 'rgba(248, 250, 252, 0.7)', borderTop: '1px solid rgba(226, 232, 240, 0.6)' }
                   }
                 >
                   <div className="grid grid-cols-4 gap-3 pt-2.5">
@@ -1140,11 +1430,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                         <button
                           key={color.value}
                           onClick={() => handleColorSelect(color.value)}
-                          className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all border-2 ${isSelected ? 'shadow-sm' : 'hover:bg-slate-50 border-transparent'}`}
-                          style={isSelected ? { borderColor: 'var(--brand-color)', backgroundColor: 'rgba(var(--brand-color-rgb), 0.06)' } : {}}
+                          className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all border-2 ${isSelected ? 'shadow-sm' : 'border-transparent'}`}
+                          style={
+                            isSelected
+                              ? { borderColor: 'var(--brand-color)', backgroundColor: isMidnight ? 'rgba(var(--brand-color-rgb), 0.16)' : 'rgba(var(--brand-color-rgb), 0.08)' }
+                              : isMidnight
+                              ? { backgroundColor: 'rgba(30, 41, 59, 0.55)' }
+                              : undefined
+                          }
                         >
                           <div className="w-6 h-6 rounded-full shadow-sm" style={{ backgroundColor: color.value }} />
-                          <span className={`text-[9px] font-bold whitespace-nowrap ${user.profileTheme === 'handdrawn' ? 'text-stone-500' : user.profileTheme === 'hipster' ? 'text-stone-500 font-hipster' : 'text-slate-500'}`}>{color.name}</span>
+                          <span
+                            className={`text-[9px] font-bold whitespace-nowrap ${user.profileTheme === 'hipster' ? 'font-hipster' : ''}`}
+                            style={{ color: isMidnight ? '#CBD5E1' : isFilm ? '#57534E' : '#64748B' }}
+                          >{color.name}</span>
                         </button>
                       );
                     })}
@@ -1153,7 +1452,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
               )}
             </AnimatePresence>
           </div>
-          <SettingItem icon={<LogOut size={16} />} label="登出帳號" subLabel="安全退出系統" color="text-rose-400" onClick={logout} isLast theme={user.profileTheme} />
+          <SettingItem icon={<LogOut size={16} />} label="登出帳號" subLabel="安全退出系統" color="text-rose-400" onClick={logout} isLast theme={activeThemeId} />
         </div>
       </div>
 
@@ -1305,31 +1604,87 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
   );
 };
 
-const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label: string, theme?: string }> = ({ icon, value, label, theme }) => {
-  const getCardStyle = () => {
+const POP_ICON_BG = ['#FFE4E6', '#E0F2FE', '#D1FAE5', '#FEF9C3'];
+
+const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label: string, theme?: string, index?: number }> = ({ icon, value, label, theme, index = 0 }) => {
+  const isFilm = theme === 'film';
+  const isY2k = theme === 'y2k';
+  const isPop = theme === 'pop';
+  const isSapphire = theme === 'sapphire';
+  const isMidnight = theme === 'midnight';
+
+  const getCardClass = () => {
     switch (theme) {
       case 'hipster':
-        return `bg-white rounded-none border border-stone-100 shadow-sm font-hipster`;
-      case 'handdrawn':
+        return 'bg-white rounded-none border border-stone-100 shadow-sm font-hipster p-3 pt-5';
+      case 'handdrawn': {
         const rotations = ['rotate-[-1.2deg]', 'rotate-[1deg]', 'rotate-[-0.5deg]', 'rotate-[1.2deg]'];
         const colors = ['bg-[#FEF9C3]/50', 'bg-[#FFEDD5]/50', 'bg-[#DBEAFE]/50', 'bg-[#F3E8FF]/50'];
         const randomIndex = Math.abs(label.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0)) % 4;
-        
         let finalColor = colors[randomIndex];
         if (label.includes('足跡') || label.includes('成就')) finalColor = 'bg-[#FEF9C3]/50'; 
         if (label.includes('天數')) finalColor = 'bg-[#DBEAFE]/50'; 
         if (label.includes('城市')) finalColor = 'bg-[#FFEDD5]/50'; 
         if (label.includes('消費')) finalColor = 'bg-[#F3E8FF]/50'; 
-        
-        return `${finalColor} rounded-none border-[1.2px] border-[#4B3F35]/15 shadow-[3px_3px_0_0_rgba(75,63,53,0.03)] font-handdrawn ${rotations[randomIndex]}`;
+        return `${finalColor} rounded-none border-[1.2px] border-[#4B3F35]/15 shadow-[3px_3px_0_0_rgba(75,63,53,0.03)] font-handdrawn ${rotations[randomIndex]} p-3 pt-5`;
+      }
+      case 'film':
+        return 'rounded-xl overflow-hidden';
+      case 'y2k':
+        return 'rounded-lg p-3.5 pt-4';
+      case 'pop':
+        return 'rounded-[16px] p-3.5 pt-4';
+      case 'sapphire':
+        return 'rounded-2xl backdrop-blur-md p-3.5 pt-4';
+      case 'midnight':
+        return 'rounded-2xl backdrop-blur-md p-3.5 pt-4';
       case 'minimalist':
       default:
-        return 'bg-white rounded-2xl border border-slate-100 font-sans shadow-sm';
+        return 'bg-white rounded-2xl border border-slate-100 font-sans shadow-sm p-3 pt-5';
     }
   };
 
+  const cardStyle: React.CSSProperties | undefined = isFilm
+    ? {
+        backgroundColor: '#FBF8F3',
+        border: '1px solid rgba(35, 32, 30, 0.24)',
+        boxShadow: '0 3px 10px rgba(35, 32, 30, 0.06)',
+      }
+    : isY2k
+    ? {
+        backgroundColor: '#FFFFFF',
+        border: '1.5px solid #94A3B8',
+        boxShadow: '2.5px 2.5px 0 rgba(100, 116, 139, 0.22)',
+      }
+    : isPop
+    ? {
+        backgroundColor: '#FFFFFF',
+        border: '1.5px solid #18181B',
+        boxShadow: '3px 3px 0 #18181B',
+      }
+    : isSapphire
+    ? {
+        backgroundColor: 'rgba(255, 255, 255, 0.8)',
+        border: '1px solid rgba(59, 130, 246, 0.2)',
+        boxShadow: '0 6px 24px rgba(29, 95, 214, 0.1)',
+      }
+    : isMidnight
+    ? {
+        backgroundColor: 'rgba(30, 41, 59, 0.85)',
+        border: '1px solid rgba(51, 65, 85, 0.7)',
+        boxShadow: '0 6px 20px rgba(2, 6, 23, 0.35)',
+      }
+    : undefined;
+
   return (
-    <div className={`${getCardStyle()} p-3 pt-5 flex flex-col items-center text-center relative`}>
+    <div className={`${getCardClass()} flex flex-col items-center text-center relative`} style={cardStyle}>
+      {isFilm && (
+        <div className="h-2 w-full bg-[#23201E] px-1.5 flex items-center justify-between mb-3">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <span key={idx} className="w-1.5 h-1 rounded-[0.5px] bg-[#FBF8F3]/85" />
+          ))}
+        </div>
+      )}
       {theme === 'handdrawn' && (
         <div className={`absolute -top-1 left-1/2 -translate-x-1/2 w-10 h-4 washi-tape-grid rotate-1 z-10 border-x border-black/5 shadow-sm opacity-80 ${
           label.includes('足跡') || label.includes('成就') ? 'bg-[#FEF9C3]' : 
@@ -1338,57 +1693,142 @@ const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label:
           label.includes('消費') ? 'bg-[#F3E8FF]' : 'bg-slate-300'
         }`} />
       )}
-      <div className="mb-1">{icon}</div>
-      <div className={`text-sm font-black leading-none mb-1 ${
-        theme === 'handdrawn' ? 'text-[#4B3F35]' : 
-        theme === 'hipster' ? 'text-stone-700 font-hipster' : 
-        'text-slate-800'
-      }`}>{value}</div>
-      <div className={`text-[8px] font-bold uppercase tracking-normal ${
-        theme === 'handdrawn' ? '' : 
-        theme === 'hipster' ? 'text-stone-400 font-hipster' : 
-        'text-slate-400'
-      }`} style={theme === 'handdrawn' ? { color: 'var(--brand-color)' } : {}}>{label}</div>
+      <div className={`flex flex-col items-center w-full ${isFilm ? 'px-3 pb-3.5' : ''}`}>
+        {isPop ? (
+          <div
+            className="w-8 h-8 rounded-xl flex items-center justify-center mb-1.5"
+            style={{
+              backgroundColor: POP_ICON_BG[index % POP_ICON_BG.length],
+              border: '1.5px solid #18181B',
+            }}
+          >
+            {icon}
+          </div>
+        ) : (
+          <div className="mb-1.5">{icon}</div>
+        )}
+        <div
+          className={`text-sm font-black leading-none mb-1.5 truncate max-w-full ${
+            theme === 'handdrawn' ? 'text-[#4B3F35]' : 
+            theme === 'hipster' ? 'text-stone-700 font-hipster' : 
+            isFilm ? 'font-mono tracking-wider' :
+            ''
+          }`}
+          style={
+            isFilm
+              ? { color: 'var(--brand-color)' }
+              : isSapphire
+              ? { color: '#1D5FD6' }
+              : isMidnight
+              ? { color: '#F1F5F9' }
+              : isPop
+              ? { color: '#18181B' }
+              : isY2k
+              ? { color: '#1E293B' }
+              : theme !== 'handdrawn' && theme !== 'hipster'
+              ? { color: '#1E293B' }
+              : undefined
+          }
+        >
+          {value}
+        </div>
+        <div
+          className={`text-[9px] font-bold uppercase tracking-normal ${
+            theme === 'handdrawn' ? '' : 
+            theme === 'hipster' ? 'text-stone-400 font-hipster' : 
+            isFilm ? 'font-mono' :
+            ''
+          }`}
+          style={
+            theme === 'handdrawn'
+              ? { color: 'var(--brand-color)' }
+              : isMidnight
+              ? { color: '#94A3B8' }
+              : isFilm
+              ? { color: '#6B655E' }
+              : isSapphire
+              ? { color: '#4D6A9A' }
+              : isPop
+              ? { color: '#52525B' }
+              : theme !== 'hipster'
+              ? { color: '#94A3B8' }
+              : undefined
+          }
+        >
+          {label}
+        </div>
+      </div>
     </div>
   );
 };
 
 const SettingItem: React.FC<{ icon: React.ReactNode, label: string, subLabel: string, color?: string, onClick?: () => void, isLast?: boolean, theme?: string }> = ({ icon, label, subLabel, color, onClick, isLast, theme }) => {
   const fontClass = theme === 'hipster' ? 'font-hipster' : theme === 'handdrawn' ? 'font-handdrawn' : 'font-sans';
+  const isMidnight = theme === 'midnight';
+  const isFilm = theme === 'film';
+  const isPop = theme === 'pop';
   
   const getButtonClass = () => {
     if (theme === 'handdrawn') {
       return `w-full flex items-center gap-3 p-4 hover:bg-stone-50 transition-colors ${!isLast ? 'border-b border-[#4B3F35]/10' : ''} ${fontClass}`;
     }
-    return `w-full flex items-center gap-3 p-4 hover:bg-slate-50 transition-colors ${!isLast ? 'border-b border-slate-50' : ''} ${fontClass}`;
+    if (isMidnight) {
+      return `w-full flex items-center gap-3 p-4 hover:bg-slate-700/35 transition-colors ${fontClass}`;
+    }
+    return `w-full flex items-center gap-3 p-4 hover:bg-black/[0.02] transition-colors ${fontClass}`;
   };
 
   return (
     <button onClick={onClick} className={getButtonClass()}>
-      <div className={`w-8 h-8 flex items-center justify-center ${color} ${
-        theme === 'handdrawn' ? 'rounded-lg border border-[#4B3F35]/10 bg-stone-50' : 
-        theme === 'hipster' ? 'rounded-full border border-stone-100 bg-stone-50' :
-        'rounded-xl bg-slate-50'
-      }`}>
+      <div
+        className={`w-8 h-8 flex items-center justify-center ${color} ${
+          theme === 'handdrawn' ? 'rounded-lg border border-[#4B3F35]/10 bg-stone-50' : 
+          theme === 'hipster' ? 'rounded-full border border-stone-100 bg-stone-50' :
+          'rounded-xl'
+        }`}
+        style={
+          isMidnight
+            ? { backgroundColor: 'rgba(244, 63, 94, 0.14)' }
+            : isFilm
+            ? { backgroundColor: '#F3EFE7' }
+            : isPop
+            ? { backgroundColor: '#FFE4E6', border: '1.5px solid #18181B' }
+            : theme !== 'handdrawn' && theme !== 'hipster'
+            ? { backgroundColor: 'rgba(248, 250, 252, 0.9)' }
+            : undefined
+        }
+      >
         {icon}
       </div>
       <div className="flex-1 text-left">
-        <p className={`text-xs font-black ${
-          theme === 'handdrawn' ? 'text-[#4B3F35]' : 
-          theme === 'hipster' ? 'text-stone-600 font-hipster' :
-          'text-slate-800'
-        }`}>{label}</p>
-        <p className={`text-[9px] font-bold ${
-          theme === 'handdrawn' ? '' : 
-          theme === 'hipster' ? 'text-stone-400 font-hipster' :
-          'text-slate-400'
-        }`} style={theme === 'handdrawn' ? { color: 'var(--brand-color)' } : {}}>{subLabel}</p>
+        <p
+          className={`text-xs font-black ${
+            theme === 'handdrawn' ? 'text-[#4B3F35]' : 
+            theme === 'hipster' ? 'text-stone-600 font-hipster' :
+            ''
+          }`}
+          style={
+            isMidnight ? { color: '#F1F5F9' } :
+            isFilm ? { color: '#23201E' } :
+            isPop ? { color: '#18181B' } :
+            theme !== 'handdrawn' && theme !== 'hipster' ? { color: '#1E293B' } : undefined
+          }
+        >{label}</p>
+        <p
+          className={`text-[9px] font-bold ${
+            theme === 'handdrawn' ? '' : 
+            theme === 'hipster' ? 'text-stone-400 font-hipster' :
+            ''
+          }`}
+          style={
+            theme === 'handdrawn' ? { color: 'var(--brand-color)' } :
+            isMidnight ? { color: '#94A3B8' } :
+            isFilm ? { color: '#6B655E' } :
+            theme !== 'hipster' ? { color: '#94A3B8' } : undefined
+          }
+        >{subLabel}</p>
       </div>
-      <ChevronRight size={14} className={
-        theme === 'handdrawn' ? 'text-[#4B3F35]' : 
-        theme === 'hipster' ? 'text-stone-300' :
-        'text-slate-200'
-      } />
+      <ChevronRight size={14} style={{ color: theme === 'handdrawn' ? '#4B3F35' : isMidnight ? '#64748B' : '#CBD5E1' }} />
     </button>
   );
 };
