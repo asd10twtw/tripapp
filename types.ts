@@ -94,6 +94,7 @@ export interface PreTripTask {
   id: string;
   title: string;
   completedBy: string[]; // List of member IDs who finished this
+  assignedTo?: string[]; // Optional list of assigned member IDs (empty/undefined means everyone)
   createdAt?: string;
 }
 

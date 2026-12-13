@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Tab, Member, EventCategory, UserProfile, Trip } from '../types';
 import { ScheduleView } from './ScheduleView';
 import { MemberProfileModal } from './MemberProfileModal';
@@ -25,7 +25,36 @@ interface TripViewProps {
 export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
   const { tripId } = useParams<{ tripId: string }>();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<Tab>(Tab.SCHEDULE);
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    const tabParam = new URLSearchParams(location.search).get('tab')?.toUpperCase();
+    if (tabParam === Tab.EXPENSE) return Tab.EXPENSE;
+    if (tabParam === Tab.PLANNING) return Tab.PLANNING;
+    if (tabParam === Tab.JOURNAL) return Tab.JOURNAL;
+    return Tab.SCHEDULE;
+  });
+  const [autoOpenExpenseAdd, setAutoOpenExpenseAdd] = useState<boolean>(() => {
+    return new URLSearchParams(location.search).get('quickAdd') === '1';
+  });
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const tabParam = params.get('tab')?.toUpperCase();
+    const quickAddParam = params.get('quickAdd');
+    if (!tabParam && !quickAddParam) return;
+
+    if (tabParam === Tab.EXPENSE) setActiveTab(Tab.EXPENSE);
+    else if (tabParam === Tab.PLANNING) setActiveTab(Tab.PLANNING);
+    else if (tabParam === Tab.JOURNAL) setActiveTab(Tab.JOURNAL);
+    else if (tabParam === Tab.SCHEDULE) setActiveTab(Tab.SCHEDULE);
+
+    if (quickAddParam === '1') {
+      setAutoOpenExpenseAdd(true);
+    }
+
+    // Clear query params immediately so refreshing doesn't reopen the quick add modal
+    window.history.replaceState({}, '', location.pathname);
+  }, [location.pathname, location.search]);
   
   if (!tripId) {
     navigate('/');
@@ -166,6 +195,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
             idsToCheck.push(data.authorId);
           } else if (colName === 'pretrip_tasks') {
             if (data.completedBy) idsToCheck.push(...data.completedBy);
+            if (data.assignedTo) idsToCheck.push(...data.assignedTo);
           }
 
           idsToCheck.forEach(id => {
@@ -232,6 +262,10 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
           } else if (colName === 'pretrip_tasks') {
             if (data.completedBy?.includes(orphanId)) {
               newData.completedBy = data.completedBy.map((id: string) => id === orphanId ? targetMemberId : id);
+              updated = true;
+            }
+            if (data.assignedTo?.includes(orphanId)) {
+              newData.assignedTo = data.assignedTo.map((id: string) => id === orphanId ? targetMemberId : id);
               updated = true;
             }
           }
@@ -398,6 +432,10 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
             } else if (colName === 'pretrip_tasks') {
               if (data.completedBy?.includes(placeholderId)) {
                 newData.completedBy = data.completedBy.map((id: string) => id === placeholderId ? user.uid : id);
+                updated = true;
+              }
+              if (data.assignedTo?.includes(placeholderId)) {
+                newData.assignedTo = data.assignedTo.map((id: string) => id === placeholderId ? user.uid : id);
                 updated = true;
               }
             }
@@ -628,6 +666,43 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
     return { type: 'past' as const, label: '✨ 美好回憶' };
   })();
 
+  const formattedDateRange = (() => {
+    if (!trip?.startDate) return '';
+    const startText = trip.startDate.replace(/-/g, '.');
+    if (!trip.endDate) return startText;
+    const sameYear = trip.startDate.slice(0, 4) === trip.endDate.slice(0, 4);
+    const endText = sameYear ? trip.endDate.split('-').slice(1).join('.') : trip.endDate.replace(/-/g, '.');
+    return `${startText} - ${endText}`;
+  })();
+
+  const tripLocationLabel = [trip?.country, trip?.city]
+    .map(v => v?.trim())
+    .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
+    .join(' / ');
+
+  const trimmedSubtitle = (trip?.subtitle || '').trim();
+  const trimmedCity = (trip?.city || '').trim();
+  const trimmedCountry = (trip?.country || '').trim();
+  const normalizedSubtitle = trimmedSubtitle.replace(/\s+/g, '').toLowerCase();
+  const normalizedLocation = tripLocationLabel.replace(/\s+/g, '').toLowerCase();
+  const subtitleCoversLocation = Boolean(
+    trimmedSubtitle && (
+      normalizedSubtitle === normalizedLocation ||
+      (trimmedCity && normalizedSubtitle.includes(trimmedCity.replace(/\s+/g, '').toLowerCase())) ||
+      (trimmedCountry && !trimmedCity && normalizedSubtitle.includes(trimmedCountry.replace(/\s+/g, '').toLowerCase()))
+    )
+  );
+  const primaryBadgeText = trimmedSubtitle || tripLocationLabel;
+  const showSeparateLocationTag = Boolean(trimmedSubtitle && tripLocationLabel && !subtitleCoversLocation);
+
+  const displayTripName = trip?.name?.trim() || (user.profileTheme === 'hipster' ? 'Exploring' : 'SEOUL GO');
+  const tripTitleSizeClass =
+    displayTripName.length <= 8
+      ? 'text-2xl'
+      : displayTripName.length <= 14
+      ? 'text-xl'
+      : 'text-lg';
+
   const tabFallback = (
     <div className="flex-1 flex items-center justify-center">
       <Loader2 size={22} className="animate-spin text-slate-300" />
@@ -641,7 +716,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
 
     switch (activeTab) {
       case Tab.SCHEDULE: return <ScheduleView members={members} tripId={tripId} startDate={trip.startDate} endDate={trip.endDate} theme={user.profileTheme} isReadOnly={isReadOnly} tripCity={trip?.city || trip?.country || ''} tripCountry={trip?.country || ''} tripName={trip?.name || 'GoGoTrip'} />;
-      case Tab.EXPENSE: return <Suspense fallback={tabFallback}><ExpenseView members={members} tripId={tripId} currentUser={user} theme={user.profileTheme} isReadOnly={isReadOnly} defaultCurrency={resolvedDefaultCurrency} /></Suspense>;
+      case Tab.EXPENSE: return <Suspense fallback={tabFallback}><ExpenseView members={members} tripId={tripId} currentUser={user} theme={user.profileTheme} isReadOnly={isReadOnly} defaultCurrency={resolvedDefaultCurrency} autoOpenAdd={autoOpenExpenseAdd} onAutoOpenHandled={() => setAutoOpenExpenseAdd(false)} /></Suspense>;
       case Tab.PLANNING: return <Suspense fallback={tabFallback}><PlanningView members={members} tripId={tripId} currentUser={user} theme={user.profileTheme} isReadOnly={isReadOnly} /></Suspense>;
       case Tab.JOURNAL: return <Suspense fallback={tabFallback}><JournalView members={members} tripId={tripId} currentUser={user} theme={user.profileTheme} isReadOnly={isReadOnly} /></Suspense>;
       default: return <ScheduleView members={members} tripId={tripId} startDate={trip.startDate} endDate={trip.endDate} isReadOnly={isReadOnly} tripCity={trip?.city || trip?.country || ''} tripCountry={trip?.country || ''} tripName={trip?.name || 'GoGoTrip'} />;
@@ -665,19 +740,36 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
       <div className={`px-5 pt-4 pb-1 shrink-0 flex flex-col gap-2 relative z-30`} style={{ 
         backgroundColor: 'transparent'
       }}>
-        {/* Top Bar: Back, Share, Settings */}
-        <div className="flex items-center justify-between">
-          <button 
-            onClick={onBack}
-            className={`flex items-center justify-center active:scale-90 transition-all border ${
-              user.profileTheme === 'handdrawn' ? 'w-8 h-8 rounded-full bg-white border-[#4B3F35]/30 text-[#4B3F35]' : 
-              'w-8 h-8 rounded-full bg-white/50 border-slate-100 text-slate-400'
-            }`}
-          >
-            <ChevronLeft size={20} strokeWidth={3} />
-          </button>
+        {/* Top Bar: Back + Date Range, Share, Settings */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button 
+              onClick={onBack}
+              className={`shrink-0 flex items-center justify-center active:scale-90 transition-all border ${
+                user.profileTheme === 'handdrawn' ? 'w-8 h-8 rounded-full bg-white border-[#4B3F35]/30 text-[#4B3F35]' : 
+                'w-8 h-8 rounded-full bg-white/50 border-slate-100 text-slate-400'
+              }`}
+            >
+              <ChevronLeft size={20} strokeWidth={3} />
+            </button>
 
-          <div className="flex items-center gap-2">
+            {formattedDateRange && (
+              <div
+                className={`text-[11px] font-black tracking-normal whitespace-nowrap truncate ${
+                  user.profileTheme === 'handdrawn'
+                    ? ''
+                    : user.profileTheme === 'hipster'
+                    ? 'text-stone-400 font-hipster'
+                    : 'text-slate-400'
+                }`}
+                style={user.profileTheme === 'handdrawn' ? { color: 'var(--brand-color)' } : undefined}
+              >
+                {formattedDateRange}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
             <button 
               onClick={handleShareTrip}
               className={`flex items-center justify-center active:scale-90 transition-all border ${
@@ -705,82 +797,94 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
         </div>
 
         {/* Trip Info & Members */}
-        <div className="flex justify-between items-start">
-          <div className="flex flex-col gap-1 min-w-0 flex-1">
-            {user.profileTheme === 'hipster' ? (
-              <div className="flex flex-col">
-                <h2 className="text-[10px] font-hipster text-stone-400 uppercase tracking-[0.2em] mb-1">Journey</h2>
-                <h1 className="text-2xl font-hipster text-stone-700 tracking-tight truncate">
-                  {trip?.name || 'Exploring'}
-                </h1>
-              </div>
-            ) : (
-              <h1 className={`text-2xl font-black tracking-normal leading-none uppercase truncate drop-shadow-sm ${
-                user.profileTheme === 'handdrawn' ? 'text-[#4B3F35]' : ''
-              }`} style={user.profileTheme !== 'handdrawn' ? { color: 'var(--brand-color)' } : {}}>
-                {user.profileTheme === 'handdrawn'
-                  ? (trip?.name || 'SEOUL GO').split(/(\s+)/).map((part, i) => {
-                      if (/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]+$/.test(part)) {
-                        return <span key={i} className="tracking-[0.18em]">{part}</span>;
-                      }
-                      return part;
-                    })
-                  : (trip?.name || 'SEOUL GO')}
-              </h1>
-            )}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {trip?.subtitle && (
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-normal whitespace-nowrap shrink-0 ${
-                  user.profileTheme === 'handdrawn' ? 'bg-[#4B3F35] text-white' : 'text-white'
-                }`} style={user.profileTheme !== 'handdrawn' ? { backgroundColor: 'var(--brand-color)' } : {}}>
-                  {trip.subtitle}
-                </span>
-              )}
-              <div className={`text-[11px] font-black tracking-normal whitespace-nowrap shrink-0 ${
-                user.profileTheme === 'handdrawn' ? '' : 'text-slate-400'
-              }`} style={user.profileTheme === 'handdrawn' ? { color: 'var(--brand-color)' } : {}}>
-                {trip?.startDate?.replace(/-/g, '.') || '2026.01.30'} - {trip?.endDate?.split('-').slice(1).join('.') || '02.05'}
-              </div>
-              {tripStatusBadge && (
-                <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
-                    tripStatusBadge.type === 'active'
-                      ? ''
-                      : user.profileTheme === 'handdrawn'
-                      ? 'bg-[#FCFBF7] border-[#4B3F35]/20 text-[#4B3F35]'
-                      : user.profileTheme === 'hipster'
-                      ? 'bg-stone-50 border-stone-200 text-stone-600 font-hipster'
-                      : 'bg-white/80 border-slate-200/80 text-slate-600'
-                  }`}
-                  style={
-                    tripStatusBadge.type === 'active'
-                      ? {
-                          backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)',
-                          borderColor: 'rgba(var(--brand-color-rgb), 0.3)',
-                          color: 'var(--brand-color)',
+        <div className="flex flex-col gap-1.5">
+          <div className="flex justify-between items-start gap-3">
+            <div className="min-w-0 flex-1">
+              {user.profileTheme === 'hipster' ? (
+                <div className="flex flex-col">
+                  <h2 className="text-[10px] font-hipster text-stone-400 uppercase tracking-[0.2em] mb-0.5">Journey</h2>
+                  <h1 className={`${tripTitleSizeClass} font-hipster text-stone-700 tracking-tight line-clamp-2 leading-snug break-words`}>
+                    {displayTripName}
+                  </h1>
+                </div>
+              ) : (
+                <h1 className={`${tripTitleSizeClass} font-black tracking-normal line-clamp-2 leading-snug break-words uppercase drop-shadow-sm ${
+                  user.profileTheme === 'handdrawn' ? 'text-[#4B3F35]' : ''
+                }`} style={user.profileTheme !== 'handdrawn' ? { color: 'var(--brand-color)' } : {}}>
+                  {user.profileTheme === 'handdrawn'
+                    ? displayTripName.split(/(\s+)/).map((part, i) => {
+                        if (/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]+$/.test(part)) {
+                          return <span key={i} className="tracking-[0.18em]">{part}</span>;
                         }
-                      : undefined
-                  }
-                >
-                  {tripStatusBadge.label}
-                </span>
+                        return part;
+                      })
+                    : displayTripName}
+                </h1>
               )}
+            </div>
+
+            <div className={`flex mt-0.5 shrink-0 flex-nowrap justify-end ${members.length > 5 ? '-space-x-4' : members.length > 3 ? '-space-x-2' : 'gap-1'}`}>
+              {members.map((m, idx) => (
+                <button 
+                  key={m.id} 
+                  onClick={() => setViewingProfileId(m.id)}
+                  className={`w-7 h-7 rounded-full border-2 overflow-hidden shadow-sm active:scale-90 transition-transform cursor-pointer shrink-0 ${
+                    user.profileTheme === 'handdrawn' ? 'border-[#4B3F35]/30' : 'border-white bg-slate-100'
+                  }`}
+                  style={{ zIndex: members.length - idx }}
+                >
+                  <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                </button>
+              ))}
             </div>
           </div>
 
-          <div className={`flex mt-1 shrink-0 flex-nowrap justify-end ${members.length > 5 ? '-space-x-4' : members.length > 3 ? '-space-x-2' : 'gap-1'}`}>
-            {members.map((m, idx) => (
-              <button 
-                key={m.id} 
-                onClick={() => setViewingProfileId(m.id)}
-                className={`w-7 h-7 rounded-full border-2 overflow-hidden shadow-sm active:scale-90 transition-transform cursor-pointer shrink-0 ${
-                  user.profileTheme === 'handdrawn' ? 'border-[#4B3F35]/30' : 'border-white bg-slate-100'
+          <div className="flex items-center gap-2 flex-wrap">
+            {primaryBadgeText && (
+              <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-normal whitespace-nowrap shrink-0 ${
+                user.profileTheme === 'handdrawn' ? 'bg-[#4B3F35] text-white' : 'text-white'
+              }`} style={user.profileTheme !== 'handdrawn' ? { backgroundColor: 'var(--brand-color)' } : {}}>
+                {primaryBadgeText}
+              </span>
+            )}
+            {showSeparateLocationTag && (
+              <span
+                className={`inline-flex items-center gap-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
+                  user.profileTheme === 'handdrawn'
+                    ? 'text-[#4B3F35]/75'
+                    : user.profileTheme === 'hipster'
+                    ? 'text-stone-500 font-hipster'
+                    : 'text-slate-400'
                 }`}
-                style={{ zIndex: members.length - idx }}
               >
-                <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-              </button>
-            ))}
+                <MapPin size={10} className="shrink-0 opacity-75" />
+                <span>{tripLocationLabel}</span>
+              </span>
+            )}
+            {tripStatusBadge && (
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
+                  tripStatusBadge.type === 'active'
+                    ? ''
+                    : user.profileTheme === 'handdrawn'
+                    ? 'bg-[#FCFBF7] border-[#4B3F35]/20 text-[#4B3F35]'
+                    : user.profileTheme === 'hipster'
+                    ? 'bg-stone-50 border-stone-200 text-stone-600 font-hipster'
+                    : 'bg-white/80 border-slate-200/80 text-slate-600'
+                }`}
+                style={
+                  tripStatusBadge.type === 'active'
+                    ? {
+                        backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)',
+                        borderColor: 'rgba(var(--brand-color-rgb), 0.3)',
+                        color: 'var(--brand-color)',
+                      }
+                    : undefined
+                }
+              >
+                {tripStatusBadge.label}
+              </span>
+            )}
           </div>
         </div>
       </div>

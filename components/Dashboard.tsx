@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Trip, UserProfile } from '../types';
-import { Plus, Calendar, MapPin } from 'lucide-react';
+import { Search, X, Calendar, MapPin } from 'lucide-react';
 import { db } from '../services/firebase';
 import { collection, addDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
@@ -292,8 +292,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
   return (
     <div className={`flex-1 min-h-0 overflow-y-auto no-scrollbar ${styles.container} ${styles.font} relative`}>
       {/* Universal Header (Top Row) */}
-      <div className="px-6 pt-12 pb-8 flex justify-between items-center relative z-10">
-        <div className="space-y-1">
+      <div className="px-6 pt-6 pb-3 flex justify-between items-center relative z-10">
+        <div className="space-y-0.5">
           <h1 className={`text-2xl font-black ${
             user.profileTheme === 'handdrawn' ? 'text-stone-700 font-handdrawn' : 
             user.profileTheme === 'hipster' ? 'text-stone-700 font-hipster' :
@@ -325,27 +325,40 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
 
       {/* Search and list section removed the absolute doodle block */}
       {user.profileTheme === 'hipster' ? (
-        <div className="px-6 pb-32 space-y-10 relative z-10">
+        <div className="px-6 mt-3 pb-32 relative z-10">
           {/* Search Bar */}
-          <div className="relative mx-4">
+          <div className="relative mx-2 mb-4">
+            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none">
+              <Search size={14} />
+            </div>
             <input 
               type="text" 
               placeholder="Search memories..." 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full px-4 py-3 bg-transparent border border-stone-200 rounded-xl outline-none text-xs text-stone-500 font-hipster text-center focus:border-stone-400 transition-colors"
+              className="w-full px-9 py-2.5 bg-transparent border border-stone-200 rounded-xl outline-none text-xs text-stone-600 font-hipster text-center focus:border-stone-400 transition-colors"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="清除搜尋"
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center text-stone-400 hover:text-stone-600 active:scale-90 transition-all"
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
 
           {/* Trip Lists */}
-          <div className="space-y-12">
+          <div className="space-y-7">
             {plannedTrips.length > 0 && (
-              <div className="space-y-6">
+              <div className="space-y-4">
                 <div className="flex flex-col items-center gap-1">
-                  <h3 className="text-sm font-hipster text-stone-500 uppercase tracking-widest">Planned Journey</h3>
-                  <div className="w-6 h-px bg-stone-100" />
+                  <h3 className="text-sm font-hipster text-stone-600 uppercase tracking-widest">Planned Journey</h3>
+                  <div className="w-6 h-px bg-stone-200" />
                 </div>
-                <div className="grid grid-cols-1 gap-8">
+                <div className="grid grid-cols-1 gap-6">
                   {plannedTrips.map(trip => (
                     <TripCard key={trip.id} trip={trip} theme={user.profileTheme} />
                   ))}
@@ -354,12 +367,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
             )}
 
             {completedTrips.length > 0 && (
-              <div className="space-y-6">
+              <div className="space-y-4">
                 <div className="flex flex-col items-center gap-1">
-                  <h3 className="text-sm font-hipster text-stone-500 uppercase tracking-widest">Recent Memories</h3>
-                  <div className="w-6 h-px bg-stone-100" />
+                  <h3 className="text-sm font-hipster text-stone-600 uppercase tracking-widest">Recent Memories</h3>
+                  <div className="w-6 h-px bg-stone-200" />
                 </div>
-                <div className="grid grid-cols-2 gap-6">
+                <div className="grid grid-cols-2 gap-5">
                   {completedTrips.map(trip => (
                     <TripCard key={trip.id} trip={trip} theme={user.profileTheme} isCompact />
                   ))}
@@ -369,30 +382,40 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
           </div>
         </div>
       ) : user.profileTheme === 'handdrawn' ? (
-        <div className="px-6 pb-32 space-y-8 relative z-10">
+        <div className="px-6 mt-3 pb-32 relative z-10">
           {/* Search Bar */}
-          <div className="relative">
+          <div className="relative mb-4">
+            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none">
+              <Search size={15} />
+            </div>
             <input 
               type="text" 
               placeholder="搜尋回憶..." 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-5 py-3 bg-white border border-stone-200/60 shadow-sm outline-none text-xs text-stone-500 font-handdrawn"
+              className="w-full pl-10 pr-9 py-3 bg-white border border-stone-200/60 shadow-sm outline-none text-xs text-stone-600 font-handdrawn"
             />
-            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-stone-300">
-              <Plus size={16} className="rotate-45" />
-            </div>
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="清除搜尋"
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center text-stone-400 hover:text-stone-600 active:scale-90 transition-all"
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
 
           {/* Trip Lists */}
-          <div className="space-y-10">
+          <div className="space-y-6">
             {plannedTrips.length > 0 && (
-              <div className="space-y-6">
+              <div className="space-y-3.5">
                 <div className="flex items-center gap-2">
                   <div className="w-1.5 h-4 rounded-full" style={{ backgroundColor: 'var(--brand-color)' }} />
-                  <h2 className="text-[10px] font-black text-stone-400 uppercase tracking-[0.2em] font-handdrawn">正在進行中 ({plannedTrips.length})</h2>
+                  <h2 className="text-[11px] font-black text-slate-500 uppercase tracking-[0.16em] font-handdrawn">計畫中的旅程 ({plannedTrips.length})</h2>
                 </div>
-                <div className="space-y-6">
+                <div className="space-y-4">
                   {plannedTrips.map((trip, index) => (
                     <TripCard key={trip.id} trip={trip} index={index} />
                   ))}
@@ -401,12 +424,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
             )}
 
             {completedTrips.length > 0 && (
-              <div className="space-y-6">
+              <div className="space-y-3.5">
                 <div className="flex items-center gap-2">
                   <div className="w-1.5 h-4 rounded-full opacity-50" style={{ backgroundColor: 'var(--brand-color)' }} />
-                  <h2 className="text-[10px] font-black text-stone-400 uppercase tracking-[0.2em] font-handdrawn">已完成的回憶 ({completedTrips.length})</h2>
+                  <h2 className="text-[11px] font-black text-slate-500 uppercase tracking-[0.16em] font-handdrawn">已完成的旅程 ({completedTrips.length})</h2>
                 </div>
-                <div className="space-y-6">
+                <div className="space-y-4">
                   {completedTrips.map((trip, index) => (
                     <TripCard key={trip.id} trip={trip} index={index + plannedTrips.length} />
                   ))}
@@ -424,27 +447,37 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
         </div>
       ) : (
         <>
-          <div className="px-6 mt-4">
+          <div className="px-6 mt-3 mb-4">
             <div className="relative">
+              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                <Search size={15} />
+              </div>
               <input 
                 type="text" 
                 placeholder="搜尋旅程..." 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-5 py-3 rounded-[20px] bg-white border border-slate-100 shadow-soft outline-none text-xs font-bold text-slate-700 transition-all focus:ring-2"
+                className="w-full pl-10 pr-9 py-3 rounded-[20px] bg-white border border-slate-100 shadow-soft outline-none text-xs font-bold text-slate-700 transition-all focus:ring-2"
                 style={{ '--tw-ring-color': 'rgba(var(--brand-color-rgb), 0.2)' } as React.CSSProperties}
               />
-              <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300">
-                <Plus size={20} className="rotate-45" />
-              </div>
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="清除搜尋"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 active:scale-90 transition-all"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="px-6 mt-8 pb-32 space-y-10">
+          <div className="px-6 pb-32 space-y-6">
             {plannedTrips.length > 0 && (
               <div>
-                <h2 className="text-[9px] font-black text-slate-300 uppercase tracking-[0.2em] ml-2 mb-4">計畫中的旅遊 ({plannedTrips.length})</h2>
-                <div className="space-y-6">
+                <h2 className="text-[10px] font-black text-slate-500 uppercase tracking-[0.18em] ml-1.5 mb-3">計畫中的旅遊 ({plannedTrips.length})</h2>
+                <div className="space-y-4">
                   {plannedTrips.map((trip, index) => (
                     <TripCard key={trip.id} trip={trip} index={index} />
                   ))}
@@ -453,8 +486,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
             )}
             {completedTrips.length > 0 && (
               <div>
-                <h2 className="text-[9px] font-black text-slate-300 uppercase tracking-[0.2em] ml-2 mb-4">已完成的旅遊 ({completedTrips.length})</h2>
-                <div className="space-y-6">
+                <h2 className="text-[10px] font-black text-slate-500 uppercase tracking-[0.18em] ml-1.5 mb-3">已完成的旅遊 ({completedTrips.length})</h2>
+                <div className="space-y-4">
                   {completedTrips.map((trip, index) => (
                     <TripCard key={trip.id} trip={trip} index={index + plannedTrips.length} />
                   ))}

@@ -379,6 +379,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
   const [newTransport, setNewTransport] = useState('');
   const transportInputRef = useRef<HTMLInputElement | null>(null);
   const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [excludedAssigneeIds, setExcludedAssigneeIds] = useState<string[]>([]);
 
   // 航班資訊相關狀態
   const [flightInfo, setFlightInfo] = useState<{
@@ -672,7 +673,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
           if (m.legacyIds && m.legacyIds.length > 0) {
             m.legacyIds.forEach(lId => {
               if (data.completedBy?.includes(lId)) {
-                data.completedBy = data.completedBy.map((id: string) => id === lId ? m.id : id);
+                data.completedBy = Array.from(new Set(data.completedBy.map((id: string) => id === lId ? m.id : id)));
+              }
+              if (data.assignedTo?.includes(lId)) {
+                data.assignedTo = Array.from(new Set(data.assignedTo.map((id: string) => id === lId ? m.id : id)));
               }
             });
           }
@@ -684,17 +688,35 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
     return () => unsubscribe();
   }, [tripId, members]);
 
+  const toggleNewTaskAssignee = (memberId: string) => {
+    setExcludedAssigneeIds(prev => {
+      if (prev.includes(memberId)) {
+        return prev.filter(id => id !== memberId);
+      }
+      const remainingSelected = members.filter(m => !prev.includes(m.id) && m.id !== memberId);
+      if (remainingSelected.length === 0) return prev;
+      return [...prev, memberId];
+    });
+  };
+
   const handleAddPreTripTask = async (e: React.FormEvent) => {
       e.preventDefault();
       if (!newTaskTitle.trim() || isSubmitting) return;
       setIsSubmitting(true);
       try {
-        await addDoc(collection(db, 'trips', tripId, 'pretrip_tasks'), { 
-          title: newTaskTitle, 
-          completedBy: [], 
-          createdAt: new Date().toISOString() 
+        const selectedAssigneeIds = members
+          .map(m => m.id)
+          .filter(id => !excludedAssigneeIds.includes(id));
+        const isAllSelected = members.length === 0 || selectedAssigneeIds.length === members.length;
+
+        await addDoc(collection(db, 'trips', tripId, 'pretrip_tasks'), {
+          title: newTaskTitle.trim(),
+          completedBy: [],
+          assignedTo: isAllSelected ? [] : selectedAssigneeIds,
+          createdAt: new Date().toISOString()
         });
         setNewTaskTitle('');
+        setExcludedAssigneeIds([]);
       } catch (err) {
         console.error(err);
       } finally {
@@ -974,20 +996,68 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
              <div className="space-y-3 pt-2">
                  <div className="bg-white p-5 rounded-3xl shadow-soft border border-slate-50">
                      <h3 className="text-base font-bold text-slate-800 mb-4">行前準備</h3>
-                      <form onSubmit={handleAddPreTripTask} className={`relative mb-4 ${isReadOnly ? 'hidden' : ''}`}>
-                        <input 
-                           type="text" 
-                           placeholder="準備事項..." 
-                           value={newTaskTitle}
-                           onChange={e => setNewTaskTitle(e.target.value)}
-                           className="w-full pl-4 pr-12 py-3 rounded-xl bg-slate-50 border-none outline-none text-xs font-bold"
-                        />
-                        <button type="submit" className="absolute right-1.5 top-1.5 w-8 h-8 rounded-lg flex items-center justify-center shadow-active" style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}>
-                           <Plus size={18} />
-                        </button>
-                     </form>
+                      <form onSubmit={handleAddPreTripTask} className={`mb-4 ${isReadOnly ? 'hidden' : ''}`}>
+                        <div className="relative">
+                          <input 
+                             type="text" 
+                             placeholder="準備事項..." 
+                             value={newTaskTitle}
+                             onChange={e => setNewTaskTitle(e.target.value)}
+                             className="w-full pl-4 pr-12 py-3 rounded-xl bg-slate-50 border-none outline-none text-xs font-bold"
+                          />
+                          <button type="submit" className="absolute right-1.5 top-1.5 w-8 h-8 rounded-lg flex items-center justify-center shadow-active" style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}>
+                             <Plus size={18} />
+                          </button>
+                        </div>
+                        {members.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-2.5 px-0.5">
+                            <span className={`text-[10px] font-bold shrink-0 ${theme === 'hipster' ? 'text-stone-400 font-hipster' : 'text-slate-400'}`}>
+                              對象
+                            </span>
+                            {members.map(member => {
+                              const isSelected = !excludedAssigneeIds.includes(member.id);
+                              return (
+                                <button
+                                  key={member.id}
+                                  type="button"
+                                  onClick={() => toggleNewTaskAssignee(member.id)}
+                                  className={`inline-flex items-center gap-1 pl-0.5 pr-2 py-0.5 rounded-full border text-[10px] font-bold transition-all active:scale-95 ${
+                                    isSelected
+                                      ? ''
+                                      : 'bg-slate-50 border-slate-200/80 text-slate-400 opacity-45 line-through'
+                                  }`}
+                                  style={
+                                    isSelected
+                                      ? {
+                                          backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
+                                          borderColor: 'rgba(var(--brand-color-rgb), 0.35)',
+                                          color: 'var(--brand-color)',
+                                        }
+                                      : undefined
+                                  }
+                                >
+                                  <img
+                                    src={member.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${member.id}`}
+                                    alt={member.name}
+                                    className={`w-4 h-4 rounded-full object-cover shrink-0 ${isSelected ? '' : 'grayscale'}`}
+                                    referrerPolicy="no-referrer"
+                                  />
+                                  <span className="max-w-[64px] truncate">{member.name}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </form>
                      <div className="space-y-2">
-                        {preTripTasks.map(task => (
+                        {preTripTasks.map(task => {
+                            const hasCustomAssignees = Array.isArray(task.assignedTo) && task.assignedTo.length > 0;
+                            const filteredMembers = hasCustomAssignees
+                              ? members.filter(m => task.assignedTo!.includes(m.id))
+                              : members;
+                            const visibleMembers = filteredMembers.length > 0 ? filteredMembers : members;
+
+                            return (
                             <div key={task.id} className="bg-white rounded-xl border border-slate-100 p-3 shadow-xs">
                                 <div className="flex justify-between items-center mb-3">
                                     <span className="font-bold text-slate-700 text-xs">{task.title}</span>
@@ -995,8 +1065,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                                       <Trash2 size={14} />
                                     </button>
                                 </div>
-                                <div className="flex justify-between items-start w-full px-0.5">
-                                    {members.map(member => {
+                                <div className={`flex flex-wrap items-start w-full px-0.5 ${visibleMembers.length >= 4 ? 'justify-between gap-y-2' : 'justify-start gap-3'}`}>
+                                    {visibleMembers.map(member => {
                                         const isDone = task.completedBy.includes(member.id);
                                         return (
                                             <button 
@@ -1018,7 +1088,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                                     })}
                                 </div>
                             </div>
-                        ))}
+                            );
+                        })}
                      </div>
                  </div>
              </div>
@@ -1275,7 +1346,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
           </div>
         ) : (
         <>
-            {/* Daily Theme Mini Banner */}
+            {/* Daily Theme Mini Banner + Inline Compact Map Button */}
             {(() => {
               const activeDayMeta = dates.find(d => d.val === selectedDate);
               if (!activeDayMeta || activeDayMeta.val === 'PRE_TRIP' || activeDayMeta.val === 'ALL') return null;
@@ -1283,91 +1354,111 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
               const dayHeaderLabel = `Day ${activeDayMeta.display} · ${activeDayMeta.date}${activeDayMeta.weekday ? ` ${activeDayMeta.weekday}` : ''}`;
 
               return (
-                <div
-                  className={`mb-3 px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all ${
-                    theme === 'handdrawn'
-                      ? 'bg-white border-[1.5px] border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.04)]'
-                      : theme === 'hipster'
-                      ? 'bg-white border border-stone-200 shadow-xs'
-                      : 'bg-white rounded-2xl border border-slate-100 shadow-xs'
-                  }`}
-                >
-                  <span
-                    className={`text-[10px] font-black shrink-0 px-2 py-0.5 rounded-lg whitespace-nowrap ${
-                      theme === 'film' ? 'font-mono tracking-wider' : ''
+                <div className="mb-2.5 flex items-center gap-2">
+                  <div
+                    className={`flex-1 min-w-0 px-3 py-2 flex items-center justify-between gap-2 transition-all ${
+                      theme === 'handdrawn'
+                        ? 'bg-white border-[1.5px] border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.04)]'
+                        : theme === 'hipster'
+                        ? 'bg-white border border-stone-200 shadow-xs'
+                        : 'bg-white rounded-2xl border border-slate-100 shadow-xs'
                     }`}
-                    style={{
-                      backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
-                      color: 'var(--brand-color)',
-                    }}
                   >
-                    {dayHeaderLabel}
-                  </span>
-
-                  {isEditingDayTheme ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleSaveDayTheme();
+                    <span
+                      className={`text-[10px] font-black shrink-0 px-2 py-0.5 rounded-lg whitespace-nowrap ${
+                        theme === 'film' ? 'font-mono tracking-wider' : ''
+                      }`}
+                      style={{
+                        backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
+                        color: 'var(--brand-color)',
                       }}
-                      className="flex-1 flex items-center gap-1.5 min-w-0"
                     >
-                      <input
-                        type="text"
-                        value={dayThemeDraft}
-                        onChange={(e) => setDayThemeDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Escape') {
-                            setIsEditingDayTheme(false);
-                          }
+                      {dayHeaderLabel}
+                    </span>
+
+                    {isEditingDayTheme ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          handleSaveDayTheme();
                         }}
-                        placeholder="輸入今日主題（例：老城散步）"
-                        maxLength={80}
-                        autoFocus
-                        className="flex-1 min-w-0 px-2.5 py-1 bg-slate-50 rounded-lg text-xs font-bold text-slate-700 outline-none border border-slate-200/80"
-                      />
-                      <button
-                        type="submit"
-                        disabled={isSavingDayTheme}
-                        aria-label="儲存今日主題"
-                        className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 active:scale-90 transition-transform disabled:opacity-50"
-                        style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
+                        className="flex-1 flex items-center gap-1.5 min-w-0"
                       >
-                        {isSavingDayTheme ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={3} />}
-                      </button>
+                        <input
+                          type="text"
+                          value={dayThemeDraft}
+                          onChange={(e) => setDayThemeDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              setIsEditingDayTheme(false);
+                            }
+                          }}
+                          placeholder="輸入今日主題（例：老城散步）"
+                          maxLength={80}
+                          autoFocus
+                          className="flex-1 min-w-0 px-2.5 py-1 bg-slate-50 rounded-lg text-xs font-bold text-slate-700 outline-none border border-slate-200/80"
+                        />
+                        <button
+                          type="submit"
+                          disabled={isSavingDayTheme}
+                          aria-label="儲存今日主題"
+                          className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 active:scale-90 transition-transform disabled:opacity-50"
+                          style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
+                        >
+                          {isSavingDayTheme ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={3} />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingDayTheme(false)}
+                          aria-label="取消編輯今日主題"
+                          className="w-6 h-6 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                        >
+                          <X size={12} strokeWidth={2.5} />
+                        </button>
+                      </form>
+                    ) : currentDayTheme ? (
                       <button
                         type="button"
-                        onClick={() => setIsEditingDayTheme(false)}
-                        aria-label="取消編輯今日主題"
-                        className="w-6 h-6 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                        onClick={startEditingDayTheme}
+                        disabled={isReadOnly}
+                        className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 text-left group ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
                       >
-                        <X size={12} strokeWidth={2.5} />
+                        <span className={`text-xs font-bold truncate ${theme === 'hipster' ? 'text-stone-700 font-hipster' : 'text-slate-700'}`}>
+                          {currentDayTheme}
+                        </span>
+                        {!isReadOnly && (
+                          <Pencil size={11} className="text-slate-300 group-hover:text-slate-500 shrink-0 transition-colors" />
+                        )}
                       </button>
-                    </form>
-                  ) : currentDayTheme ? (
+                    ) : !isReadOnly ? (
+                      <button
+                        type="button"
+                        onClick={startEditingDayTheme}
+                        className="flex-1 min-w-0 flex items-center justify-end gap-1 text-[11px] font-bold text-slate-400 hover:text-slate-600 transition-colors cursor-pointer truncate"
+                      >
+                        <span className="truncate">+ 今日主題</span>
+                      </button>
+                    ) : (
+                      <div className="flex-1" />
+                    )}
+                  </div>
+
+                  {!isEditingDayTheme && (
                     <button
                       type="button"
-                      onClick={startEditingDayTheme}
-                      disabled={isReadOnly}
-                      className={`flex-1 min-w-0 flex items-center justify-between gap-2 text-left group ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
+                      onClick={() => setIsMapViewOpen(true)}
+                      title="行程導覽圖"
+                      className={`shrink-0 px-2.5 py-2 text-[11px] font-bold flex items-center gap-1 whitespace-nowrap active:scale-95 transition-all border ${
+                        theme === 'handdrawn'
+                          ? 'rounded-xl bg-white border-[1.5px] border-[#4B3F35]/20 text-[#4B3F35] shadow-[2px_2px_0_0_rgba(75,63,53,0.06)]'
+                          : theme === 'hipster'
+                          ? 'bg-white border-stone-200 text-stone-500 font-hipster shadow-xs'
+                          : 'rounded-2xl bg-white border-slate-100 text-slate-500 shadow-xs'
+                      }`}
                     >
-                      <span className={`text-xs font-bold truncate ${theme === 'hipster' ? 'text-stone-700 font-hipster' : 'text-slate-700'}`}>
-                        {currentDayTheme}
-                      </span>
-                      {!isReadOnly && (
-                        <Pencil size={12} className="text-slate-300 group-hover:text-slate-500 shrink-0 transition-colors" />
-                      )}
+                      <MapIcon size={13} style={{ color: theme === 'hipster' ? undefined : 'var(--brand-color)' }} />
+                      <span>導覽圖</span>
                     </button>
-                  ) : !isReadOnly ? (
-                    <button
-                      type="button"
-                      onClick={startEditingDayTheme}
-                      className="flex-1 min-w-0 flex items-center justify-end gap-1 text-[11px] font-bold text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                    >
-                      <span>+ 加上今日主題</span>
-                    </button>
-                  ) : (
-                    <div className="flex-1" />
                   )}
                 </div>
               );
@@ -1462,21 +1553,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                 </div>
               </div>
             )}
-
-            <div className="flex justify-end mb-2.5">
-              <button 
-                  type="button"
-                  onClick={() => setIsMapViewOpen(true)}
-                  className={`px-3 py-1.5 text-[11px] font-bold flex items-center gap-1.5 active:scale-95 transition-all border ${
-                    theme === 'handdrawn' ? 'rounded-xl bg-white border-[#4B3F35]/20 text-[#4B3F35] shadow-[2px_2px_0_0_rgba(75,63,53,0.08)]' : 
-                    theme === 'hipster' ? 'bg-white border-stone-200 text-stone-500 font-hipster' :
-                    'rounded-xl bg-white border-slate-100 text-slate-500 shadow-xs'
-                  }`}
-              >
-                <MapIcon size={14} style={{ color: theme === 'hipster' ? undefined : 'var(--brand-color)' }} />
-                <span>行程導覽圖</span>
-              </button>
-            </div>
 
             <div className={`relative ${theme === 'hipster' ? 'pl-8' : ''}`}>
               {theme === 'hipster' && filteredEvents.length > 0 && (

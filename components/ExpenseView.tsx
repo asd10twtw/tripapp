@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Expense, Member, EventCategory, UserProfile } from '../types';
 import { CATEGORY_ICONS } from '../constants';
 import { Plus, Users, Calendar, X, ChevronRight, Trash2, Check, Landmark, ArrowRight, ExternalLink, Clock, ChevronDown, Tag, PieChart, CreditCard, ChevronLeft, Loader2 } from 'lucide-react';
@@ -15,6 +15,8 @@ interface ExpenseViewProps {
   theme?: string;
   isReadOnly?: boolean;
   defaultCurrency?: string;
+  autoOpenAdd?: boolean;
+  onAutoOpenHandled?: () => void;
 }
 
 const DEFAULT_RATES: Record<string, number> = {
@@ -34,7 +36,7 @@ const DEFAULT_RATES: Record<string, number> = {
 
 const CURRENCIES = Object.keys(DEFAULT_RATES);
 
-export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, currentUser, theme, isReadOnly, defaultCurrency = 'TWD' }) => {
+export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, currentUser, theme, isReadOnly, defaultCurrency = 'TWD', autoOpenAdd = false, onAutoOpenHandled }) => {
   const [activeSubTab, setActiveSubTab] = useState<'list' | 'settle'>('list');
   const [expenses, setExpenses] = useState<Expense[]>([]);
   
@@ -486,9 +488,14 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
   }
   const sortedMemberDates = Object.keys(groupedMemberExpenses).sort((a, b) => b.localeCompare(a));
 
+  const getLocalTodayStr = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  };
+
   const openAddModal = () => {
     setEditingId(null); setAmountInput(''); setInputCurrency(defaultCurrency); setDescription(''); setNotes(''); setCategory(EventCategory.FOOD);
-    setNewDate(new Date().toISOString().split('T')[0]); setNewTime(getCurrentTime()); setIsAddingCategory(false);
+    setNewDate(getLocalTodayStr()); setNewTime(getCurrentTime()); setIsAddingCategory(false);
     setIsCustomSplit(false); setCustomSplits({});
     setManuallyEditedIds(new Set());
     if (members.length > 0) { 
@@ -498,6 +505,17 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
     }
     setIsModalOpen(true);
   };
+
+  const hasAutoOpenedRef = useRef(false);
+  useEffect(() => {
+    if (autoOpenAdd && !isReadOnly && !hasAutoOpenedRef.current) {
+      hasAutoOpenedRef.current = true;
+      openAddModal();
+      onAutoOpenHandled?.();
+    } else if (!autoOpenAdd) {
+      hasAutoOpenedRef.current = false;
+    }
+  }, [autoOpenAdd, isReadOnly]);
 
   const openEditModal = (exp: Expense) => {
     setEditingId(exp.id); setInputCurrency(exp.currency || defaultCurrency);

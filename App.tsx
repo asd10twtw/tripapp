@@ -66,13 +66,51 @@ const App: React.FC = () => {
     }
   }, [joiningTripId, user, trips, loading]);
 
+  // Quick expense shortcut URL: ?quick=expense -> active ongoing trip, else closest upcoming trip
+  useEffect(() => {
+    if (loading || !user) return;
+    const params = new URLSearchParams(location.search);
+    if (params.get('quick') !== 'expense') return;
+
+    if (trips.length === 0) {
+      window.history.replaceState({}, '', location.pathname);
+      return;
+    }
+
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    let targetTrip = trips.find(
+      (trip) => Boolean(trip.startDate && trip.endDate && trip.startDate <= today && today <= trip.endDate)
+    );
+
+    if (!targetTrip) {
+      const upcomingTrips = trips
+        .filter((trip) => Boolean(trip.startDate && trip.startDate > today))
+        .sort((a, b) => a.startDate.localeCompare(b.startDate));
+      targetTrip = upcomingTrips[0];
+    }
+
+    if (!targetTrip) {
+      const recentTrips = [...trips].sort((a, b) =>
+        (b.endDate || b.startDate || '').localeCompare(a.endDate || a.startDate || '')
+      );
+      targetTrip = recentTrips[0];
+    }
+
+    if (targetTrip) {
+      sessionStorage.setItem('auto_opened_active_trip', 'true');
+      navigate(`/trip/${targetTrip.id}?tab=EXPENSE&quickAdd=1`, { replace: true });
+    }
+  }, [loading, user, trips, location.pathname, location.search, navigate]);
+
   // Auto-open active ongoing trip once per session when landing on home without invite tripId
   useEffect(() => {
     if (loading || !user || trips.length === 0) return;
     if (location.pathname !== '/') return;
 
     const params = new URLSearchParams(location.search);
-    if (params.get('tripId') || joiningTripId) return;
+    if (params.get('tripId') || params.get('quick') === 'expense' || joiningTripId) return;
     if (sessionStorage.getItem('auto_opened_active_trip')) return;
 
     const now = new Date();
@@ -250,6 +288,10 @@ const App: React.FC = () => {
                 } else if (colName === 'pretrip_tasks') {
                   if (data.completedBy?.includes(memberId)) {
                     newData.completedBy = data.completedBy.map((id: string) => id === memberId ? user.uid : id);
+                    updated = true;
+                  }
+                  if (data.assignedTo?.includes(memberId)) {
+                    newData.assignedTo = data.assignedTo.map((id: string) => id === memberId ? user.uid : id);
                     updated = true;
                   }
                 }
@@ -759,13 +801,27 @@ const App: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <NavButton 
-                active={false} 
-                onClick={() => { navigate('/'); setIsCreateModalOpen(true); }} 
-                icon={Plus} 
-                label="新增" 
-                theme={user.profileTheme} 
-              />
+              <button
+                onClick={() => { navigate('/'); setIsCreateModalOpen(true); }}
+                className={`flex flex-col items-center justify-center flex-1 py-2 group relative ${user.profileTheme === 'hipster' ? 'font-hipster' : ''}`}
+              >
+                <div
+                  className="w-8 h-8 rounded-full flex items-center justify-center border transition-transform group-active:scale-90"
+                  style={{
+                    backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)',
+                    borderColor: 'rgba(var(--brand-color-rgb), 0.28)',
+                    color: 'var(--brand-color)',
+                  }}
+                >
+                  <Plus size={18} strokeWidth={2.5} />
+                </div>
+                <span
+                  className="text-[9px] font-bold mt-0.5 transition-colors"
+                  style={{ color: 'var(--brand-color)' }}
+                >
+                  新增
+                </span>
+              </button>
             )}
 
             <NavButton 
