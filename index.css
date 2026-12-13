@@ -8,7 +8,7 @@
   --font-patrick: "Patrick Hand", cursive;
   --font-qingsong: "Ma Shan Zheng", cursive;
   --font-hipster: "Noto Serif TC", serif;
-  --font-handdrawn: "Nunito", "jf-openhuninn", "Kosugi Maru", "Noto Sans TC", cursive;
+  --font-handdrawn: 'Nunito', 'Huninn', 'Noto Sans TC', sans-serif;
 
   --color-paper: #FFFFFF;
   --color-sky-400: var(--brand-color);
@@ -28,7 +28,7 @@
 :root {
   --brand-color: #3D74B6;
   --brand-text: #FFFFFF;
-  --bg-color: #FCFBF7;
+  --bg-color: #F7F7F5;
 }
 
 body {
@@ -39,107 +39,564 @@ body {
   transition: background-color 0.3s ease;
 }
 
-/* Global Theme Styles */
+/* =====================================================
+   1. Hipster Theme (文青雜誌風)
+   ===================================================== */
 body.theme-hipster {
   background-color: var(--bg-color);
   font-family: 'Noto Serif TC', serif;
-  font-weight: 300;
-  color: #57534E;
-}
-body.theme-handdrawn {
-  background-color: var(--bg-color);
-  background-image: 
-    radial-gradient(rgba(var(--brand-color-rgb), 0.1) 0.5px, transparent 0.5px),
-    radial-gradient(rgba(var(--brand-color-rgb), 0.1) 0.5px, var(--bg-color) 0.5px);
-  background-size: 20px 20px;
-  background-position: 0 0, 10px 10px;
-  background-attachment: fixed;
-  font-family: 'Nunito', 'jf-openhuninn', 'Kosugi Maru', 'Noto Sans TC', cursive;
-  color: #4B3F35; /* Dark brown ink color */
-  letter-spacing: 0.18em;
-  position: relative;
-}
-body.theme-handdrawn::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background-image: url("https://www.transparenttextures.com/patterns/natural-paper.png");
-  opacity: 0.2;
-  pointer-events: none;
-  z-index: -1;
-}
-body.theme-minimalist {
-  background-color: var(--bg-color);
-  font-family: 'Inter', sans-serif;
+  font-weight: 400;
+  color: #44403C;
 }
 
-/* Theme-specific UI adjustments */
-.theme-handdrawn .rounded-2xl, 
-.theme-handdrawn .rounded-3xl,
-.theme-handdrawn .rounded-\[24px\],
-.theme-handdrawn .rounded-\[32px\],
-.theme-handdrawn .rounded-\[40px\],
-.theme-handdrawn .rounded-xl,
-.theme-handdrawn .rounded-lg,
-.theme-handdrawn .rounded-full {
-  border: none !important;
-  box-shadow: none !important;
-}
-.theme-handdrawn .handdrawn-border {
-  border: 1.5px solid rgba(75, 63, 53, 0.4) !important;
-  border-radius: 24px !important;
-  box-shadow: 3px 3px 0 0 rgba(75, 63, 53, 0.1) !important;
-}
-.theme-handdrawn {
-  letter-spacing: 0.18em;
-}
-.theme-handdrawn p, .theme-handdrawn span, .theme-handdrawn input, .theme-handdrawn button {
-  letter-spacing: 0.18em;
-}
-.theme-handdrawn .bg-white {
-  background-color: #FFFFFF !important;
-}
-
-/* Washi Tape Pattern */
-.washi-tape-grid {
-  background-image: 
-    repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(255,255,255,0.2) 5px, rgba(255,255,255,0.2) 10px),
-    linear-gradient(to bottom, rgba(0,0,0,0.05) 1px, transparent 1px),
-    linear-gradient(to right, rgba(0,0,0,0.05) 1px, transparent 1px);
-  background-size: 100% 100%, 8px 8px, 8px 8px;
-  backdrop-blur: 1px;
-}
-
-.theme-hipster .rounded-2xl, 
+.theme-hipster .rounded-2xl,
 .theme-hipster .rounded-3xl,
 .theme-hipster .rounded-\[24px\],
 .theme-hipster .rounded-\[32px\],
 .theme-hipster .rounded-\[40px\] {
   border-radius: 12px !important;
   border-width: 1px !important;
-  border-color: #E7E5E4 !important; /* stone-200 */
-  box-shadow: 0 4px 12px -2px rgba(0,0,0,0.03) !important;
+  border-color: #E7E5E4 !important;
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.03) !important;
 }
+
 .theme-hipster .shadow-sm,
 .theme-hipster .shadow-md,
 .theme-hipster .shadow-lg,
 .theme-hipster .shadow-xl,
 .theme-hipster .shadow-soft {
-  box-shadow: 0 10px 30px -10px rgba(0,0,0,0.05) !important;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.05) !important;
 }
+
 .theme-hipster .bg-white {
   background-color: #FFFFFF !important;
 }
+
 .theme-hipster hr {
   border-color: #E7E5E4 !important;
 }
 
-.theme-minimalist .rounded-2xl, 
+/* =====================================================
+   2. Handdrawn Theme (手繪風)
+   ===================================================== */
+body.theme-handdrawn {
+  background-color: #FCFBF7 !important;
+  background-image:
+    radial-gradient(rgba(var(--brand-color-rgb), 0.1) 0.5px, transparent 0.5px),
+    radial-gradient(rgba(var(--brand-color-rgb), 0.1) 0.5px, #FCFBF7 0.5px);
+  background-size: 20px 20px;
+  background-position: 0 0, 10px 10px;
+  background-attachment: fixed;
+  font-family: 'Nunito', 'Huninn', 'Noto Sans TC', sans-serif;
+  color: #4B3F35;
+  letter-spacing: 0.02em;
+  position: relative;
+}
+
+body.theme-handdrawn::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("https://www.transparenttextures.com/patterns/natural-paper.png");
+  opacity: 0.18;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.theme-handdrawn {
+  letter-spacing: 0.02em;
+}
+
+.theme-handdrawn p,
+.theme-handdrawn span,
+.theme-handdrawn input,
+.theme-handdrawn button {
+  letter-spacing: 0.02em;
+}
+
+.theme-handdrawn h1,
+.theme-handdrawn h2,
+.theme-handdrawn h3 {
+  letter-spacing: 0.06em;
+}
+
+.theme-handdrawn .bg-white.rounded-xl,
+.theme-handdrawn .bg-white.rounded-2xl,
+.theme-handdrawn .bg-white.rounded-3xl,
+.theme-handdrawn .bg-white.rounded-\[24px\],
+.theme-handdrawn .bg-white.rounded-\[32px\],
+.theme-handdrawn .bg-white.rounded-\[40px\] {
+  border: 1.5px solid rgba(75, 63, 53, 0.18) !important;
+  box-shadow: 2px 3px 0 0 rgba(75, 63, 53, 0.07) !important;
+}
+
+.theme-handdrawn .handdrawn-border {
+  border: 1.5px solid rgba(75, 63, 53, 0.28) !important;
+  border-radius: 24px !important;
+  box-shadow: 2px 3px 0 0 rgba(75, 63, 53, 0.09) !important;
+}
+
+.theme-handdrawn .bg-white {
+  background-color: #FFFFFF !important;
+}
+
+/* =====================================================
+   3. Minimalist Theme (極簡現代風 — 百搭中性微灰白)
+   ===================================================== */
+body.theme-minimalist {
+  background-color: #F7F7F5 !important;
+  font-family: 'Inter', 'Noto Sans TC', sans-serif;
+  color: #1E293B;
+}
+
+.theme-minimalist .rounded-2xl,
 .theme-minimalist .rounded-3xl,
 .theme-minimalist .rounded-\[24px\],
 .theme-minimalist .rounded-\[32px\],
 .theme-minimalist .rounded-\[40px\] {
   border-radius: 24px !important;
+}
+
+.theme-minimalist .bg-white.rounded-xl,
+.theme-minimalist .bg-white.rounded-2xl,
+.theme-minimalist .bg-white.rounded-3xl,
+.theme-minimalist .bg-white.rounded-\[24px\],
+.theme-minimalist .bg-white.rounded-\[32px\],
+.theme-minimalist .bg-white.rounded-\[40px\],
+.theme-minimalist .bg-white\/80.rounded-\[32px\] {
+  background-color: #FFFFFF !important;
+  border: 1px solid rgba(0, 0, 0, 0.06) !important;
+  box-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02) !important;
+}
+
+/* =====================================================
+   5. Midnight Theme (午夜星光 — 深色護眼模式)
+   ===================================================== */
+body.theme-midnight {
+  background-color: #0F172A;
+  background-image:
+    radial-gradient(rgba(248, 250, 252, 0.16) 1px, transparent 1px),
+    radial-gradient(rgba(251, 191, 36, 0.14) 1px, transparent 1px),
+    linear-gradient(160deg, #0F172A 0%, #131E3A 50%, #172554 100%);
+  background-size: 56px 56px, 84px 84px, 100% 100%;
+  background-position: 0 0, 28px 36px, 0 0;
+  background-attachment: fixed;
+  font-family: 'Inter', 'Noto Sans TC', sans-serif;
+  color: #F1F5F9;
+}
+
+.theme-midnight .bg-white,
+.theme-midnight .bg-white\/95,
+.theme-midnight .bg-white\/90,
+.theme-midnight .bg-white\/80,
+.theme-midnight .bg-white\/70 {
+  background-color: rgba(30, 41, 59, 0.88) !important;
+  backdrop-filter: blur(12px);
+  border-color: rgba(148, 163, 184, 0.2) !important;
+  box-shadow: 0 8px 24px -6px rgba(2, 6, 23, 0.45) !important;
+}
+
+.theme-midnight .bg-slate-50,
+.theme-midnight .bg-slate-50\/80,
+.theme-midnight .bg-slate-50\/90,
+.theme-midnight .bg-stone-50,
+.theme-midnight .bg-gray-50 {
+  background-color: #0F172A !important;
+  border-color: rgba(148, 163, 184, 0.18) !important;
+}
+
+.theme-midnight .bg-slate-100,
+.theme-midnight .bg-stone-100,
+.theme-midnight .bg-gray-100 {
+  background-color: #1E293B !important;
+  border-color: rgba(148, 163, 184, 0.22) !important;
+}
+
+.theme-midnight .hover\:bg-slate-50:hover,
+.theme-midnight .hover\:bg-slate-50\/90:hover,
+.theme-midnight .hover\:bg-slate-100:hover,
+.theme-midnight .hover\:bg-stone-50:hover {
+  background-color: rgba(51, 65, 85, 0.65) !important;
+}
+
+.theme-midnight .text-slate-900,
+.theme-midnight .text-slate-800,
+.theme-midnight .text-slate-700,
+.theme-midnight .text-slate-600,
+.theme-midnight .text-stone-800,
+.theme-midnight .text-stone-700,
+.theme-midnight .text-stone-600,
+.theme-midnight .text-gray-900,
+.theme-midnight .text-gray-800,
+.theme-midnight .text-gray-700 {
+  color: #F1F5F9 !important;
+}
+
+.theme-midnight .text-slate-500,
+.theme-midnight .text-slate-400,
+.theme-midnight .text-slate-300,
+.theme-midnight .text-stone-500,
+.theme-midnight .text-stone-400,
+.theme-midnight .text-stone-300,
+.theme-midnight .text-gray-500,
+.theme-midnight .text-gray-400 {
+  color: #94A3B8 !important;
+}
+
+.theme-midnight .border-slate-50,
+.theme-midnight .border-slate-100,
+.theme-midnight .border-slate-200,
+.theme-midnight .border-slate-200\/80,
+.theme-midnight .border-stone-100,
+.theme-midnight .border-stone-200,
+.theme-midnight .border-indigo-100\/80 {
+  border-color: rgba(148, 163, 184, 0.2) !important;
+}
+
+.theme-midnight .divide-slate-50 > :not(:last-child),
+.theme-midnight .divide-slate-100 > :not(:last-child),
+.theme-midnight .divide-slate-100\/80 > :not(:last-child) {
+  border-color: rgba(148, 163, 184, 0.16) !important;
+}
+
+/* Soft dark-tinted category badges for midnight readability */
+.theme-midnight .bg-sky-50,
+.theme-midnight .bg-sky-50\/80 {
+  background-color: rgba(56, 189, 248, 0.14) !important;
+  border-color: rgba(56, 189, 248, 0.3) !important;
+  color: #7DD3FC !important;
+}
+.theme-midnight .bg-rose-50 {
+  background-color: rgba(251, 113, 133, 0.15) !important;
+  border-color: rgba(251, 113, 133, 0.3) !important;
+  color: #FDA4AF !important;
+}
+.theme-midnight .bg-indigo-50 {
+  background-color: rgba(129, 140, 248, 0.16) !important;
+  border-color: rgba(129, 140, 248, 0.32) !important;
+  color: #C7D2FE !important;
+}
+.theme-midnight .bg-amber-50 {
+  background-color: rgba(251, 191, 36, 0.15) !important;
+  border-color: rgba(251, 191, 36, 0.35) !important;
+  color: #FCD34D !important;
+}
+.theme-midnight .bg-orange-50 {
+  background-color: rgba(251, 146, 60, 0.15) !important;
+  border-color: rgba(251, 146, 60, 0.32) !important;
+  color: #FDBA74 !important;
+}
+.theme-midnight .bg-pink-50 {
+  background-color: rgba(244, 114, 182, 0.15) !important;
+  border-color: rgba(244, 114, 182, 0.32) !important;
+  color: #F9A8D4 !important;
+}
+.theme-midnight .bg-emerald-50 {
+  background-color: rgba(52, 211, 153, 0.15) !important;
+  border-color: rgba(52, 211, 153, 0.32) !important;
+  color: #6EE7B7 !important;
+}
+.theme-midnight .bg-purple-50 {
+  background-color: rgba(192, 132, 252, 0.15) !important;
+  border-color: rgba(192, 132, 252, 0.32) !important;
+  color: #D8B4FE !important;
+}
+
+.theme-midnight .text-sky-600,
+.theme-midnight .text-sky-500 {
+  color: #7DD3FC !important;
+}
+.theme-midnight .text-indigo-500,
+.theme-midnight .text-indigo-600 {
+  color: #A5B4FC !important;
+}
+.theme-midnight .text-amber-600,
+.theme-midnight .text-amber-700 {
+  color: #FBBF24 !important;
+}
+
+.theme-midnight input,
+.theme-midnight textarea,
+.theme-midnight select {
+  background-color: rgba(15, 23, 42, 0.85) !important;
+  color: #F1F5F9 !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+}
+
+.theme-midnight input::placeholder,
+.theme-midnight textarea::placeholder {
+  color: #64748B !important;
+}
+
+.theme-midnight input:focus,
+.theme-midnight textarea:focus,
+.theme-midnight select:focus {
+  border-color: rgba(251, 191, 36, 0.7) !important;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.18) !important;
+}
+
+/* =====================================================
+   5. Sapphire Theme (韓系寶藍 — 夢幻清冷應援風)
+   ===================================================== */
+@keyframes sapphireTwinkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.16);
+  }
+}
+
+.sapphire-twinkle {
+  animation: sapphireTwinkle 3.4s ease-in-out infinite;
+}
+
+body.theme-sapphire {
+  background-color: #DCE8FF;
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(29, 95, 214, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 84% 80%, rgba(59, 130, 246, 0.16) 0%, transparent 48%),
+    linear-gradient(160deg, #CFE2FF 0%, #E6EEFF 45%, #DCE8FF 100%);
+  background-attachment: fixed;
+  font-family: 'Inter', 'Noto Sans TC', sans-serif;
+  color: #162B52;
+}
+
+.theme-sapphire .text-slate-900,
+.theme-sapphire .text-slate-800,
+.theme-sapphire .text-slate-700 {
+  color: #162B52 !important;
+}
+
+.theme-sapphire .text-slate-500,
+.theme-sapphire .text-slate-400 {
+  color: #4D6A9A !important;
+}
+
+.theme-sapphire .text-sky-600,
+.theme-sapphire .text-sky-500 {
+  color: #1D5FD6 !important;
+}
+
+.theme-sapphire .bg-white,
+.theme-sapphire .bg-white\/95,
+.theme-sapphire .bg-white\/90,
+.theme-sapphire .bg-white\/80 {
+  background-color: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(10px);
+}
+
+.theme-sapphire .bg-white.rounded-xl,
+.theme-sapphire .bg-white.rounded-2xl,
+.theme-sapphire .bg-white.rounded-3xl,
+.theme-sapphire .bg-white.rounded-\[24px\],
+.theme-sapphire .bg-white.rounded-\[32px\],
+.theme-sapphire .bg-white.rounded-\[40px\] {
+  border: 1.5px solid rgba(37, 99, 235, 0.2) !important;
+  box-shadow: 0 8px 26px -6px rgba(29, 95, 214, 0.18), 0 2px 6px rgba(37, 99, 235, 0.08) !important;
+}
+
+.theme-sapphire .bg-slate-50 {
+  background-color: rgba(239, 246, 255, 0.85) !important;
+  border-color: rgba(37, 99, 235, 0.16) !important;
+}
+
+/* =====================================================
+   9. Y2K Theme (Y2K 復古視窗 — 冰霧紫銀網格桌面)
+   ===================================================== */
+body.theme-y2k {
+  background-color: #ECEFF9;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-attachment: fixed;
+  font-family: 'Inter', 'Noto Sans TC', sans-serif;
+  color: #1E293B;
+}
+
+.theme-y2k .bg-white {
+  background-color: #FFFFFF !important;
+}
+
+.theme-y2k .bg-white.rounded-xl,
+.theme-y2k .bg-white.rounded-2xl,
+.theme-y2k .bg-white.rounded-3xl,
+.theme-y2k .bg-white.rounded-\[24px\],
+.theme-y2k .bg-white.rounded-\[32px\],
+.theme-y2k .bg-white.rounded-\[40px\],
+.theme-y2k .y2k-window-card {
+  border-radius: 8px !important;
+  border: 1.5px solid #94A3B8 !important;
+  box-shadow: 2.5px 2.5px 0 rgba(100, 116, 139, 0.22) !important;
+}
+
+.theme-y2k .bg-slate-50 {
+  background-color: #F4F6FC !important;
+  border-color: #CBD5E1 !important;
+}
+
+.y2k-titlebar {
+  height: 20px;
+  background: linear-gradient(90deg, #C7D2FE 0%, #DDD6FE 100%);
+  border-bottom: 1px solid #94A3B8;
+}
+
+/* =====================================================
+   10. Pop Theme (韓系潮牌貼紙 — Soft Neo-Brutalism)
+   ===================================================== */
+body.theme-pop {
+  background-color: #FFFDF7;
+  background-image:
+    radial-gradient(rgba(24, 24, 27, 0.05) 1px, transparent 1px);
+  background-size: 22px 22px;
+  background-attachment: fixed;
+  font-family: 'Nunito', 'Inter', 'Noto Sans TC', sans-serif;
+  color: #18181B;
+}
+
+.theme-pop .text-slate-900,
+.theme-pop .text-slate-800,
+.theme-pop .text-slate-700,
+.theme-pop .text-stone-800,
+.theme-pop .text-stone-700 {
+  color: #18181B !important;
+}
+
+.theme-pop .text-slate-500,
+.theme-pop .text-slate-400 {
+  color: #52525B !important;
+}
+
+.theme-pop .bg-white {
+  background-color: #FFFFFF !important;
+}
+
+.theme-pop .bg-white.rounded-xl,
+.theme-pop .bg-white.rounded-2xl,
+.theme-pop .bg-white.rounded-3xl,
+.theme-pop .bg-white.rounded-\[24px\],
+.theme-pop .bg-white.rounded-\[32px\],
+.theme-pop .bg-white.rounded-\[40px\] {
+  border-radius: 12px !important;
+  border: 1.5px solid #18181B !important;
+  box-shadow: 3px 3px 0 #18181B !important;
+}
+
+.theme-pop .bg-slate-50 {
+  background-color: #FEF9E7 !important;
+  border-color: #18181B !important;
+}
+
+/* Punchy Korean select-shop sticker color-blocking */
+.theme-pop .bg-sky-50,
+.theme-pop .bg-sky-50\/80 {
+  background-color: #38BDF8 !important;
+  border-color: #18181B !important;
+  color: #18181B !important;
+}
+.theme-pop .bg-rose-50,
+.theme-pop .bg-orange-50 {
+  background-color: #FF6B4A !important;
+  border-color: #18181B !important;
+  color: #FFFFFF !important;
+}
+.theme-pop .bg-amber-50 {
+  background-color: #FACC15 !important;
+  border-color: #18181B !important;
+  color: #18181B !important;
+}
+.theme-pop .bg-emerald-50,
+.theme-pop .bg-indigo-50 {
+  background-color: #34D399 !important;
+  border-color: #18181B !important;
+  color: #18181B !important;
+}
+.theme-pop .bg-pink-50,
+.theme-pop .bg-purple-50 {
+  background-color: #F472B6 !important;
+  border-color: #18181B !important;
+  color: #18181B !important;
+}
+.theme-pop .bg-slate-100 {
+  background-color: #E0E7FF !important;
+  border-color: #18181B !important;
+  color: #18181B !important;
+}
+
+/* =====================================================
+   11. Film Theme (35mm 復古底片 — 日系電影相紙感)
+   ===================================================== */
+body.theme-film {
+  background-color: #EAE5DC;
+  background-image:
+    radial-gradient(rgba(35, 32, 30, 0.04) 0.75px, transparent 0.75px),
+    linear-gradient(180deg, #EAE5DC 0%, #E3DDD2 100%);
+  background-size: 16px 16px, 100% 100%;
+  background-attachment: fixed;
+  font-family: 'Inter', 'Noto Sans TC', sans-serif;
+  color: #23201E;
+}
+
+.theme-film .text-slate-900,
+.theme-film .text-slate-800,
+.theme-film .text-slate-700,
+.theme-film .text-stone-800,
+.theme-film .text-stone-700 {
+  color: #23201E !important;
+}
+
+.theme-film .text-slate-500,
+.theme-film .text-slate-400 {
+  color: #6B655E !important;
+}
+
+.theme-film .bg-white,
+.theme-film .bg-white\/95,
+.theme-film .bg-white\/90,
+.theme-film .bg-white\/80 {
+  background-color: #FBF8F3 !important;
+}
+
+.theme-film .bg-white.rounded-xl,
+.theme-film .bg-white.rounded-2xl,
+.theme-film .bg-white.rounded-3xl,
+.theme-film .bg-white.rounded-\[24px\],
+.theme-film .bg-white.rounded-\[32px\],
+.theme-film .bg-white.rounded-\[40px\],
+.theme-film .film-print-card {
+  border-radius: 10px !important;
+  border: 1px solid #D5CEC2 !important;
+  box-shadow: 0 4px 14px -2px rgba(35, 32, 30, 0.09), 0 1px 2px rgba(35, 32, 30, 0.04) !important;
+}
+
+.theme-film .bg-slate-50 {
+  background-color: #F3EFE7 !important;
+  border-color: #DED7CA !important;
+}
+
+.film-sprocket-bar {
+  height: 10px;
+  background-color: #23201E;
+}
+
+.theme-film .film-date-stamp,
+.theme-film .tabular-nums {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace !important;
+  letter-spacing: 0.06em;
+  color: var(--brand-color) !important;
+}
+
+/* Washi Tape Pattern */
+.washi-tape-grid {
+  background-image:
+    repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(255,255,255,0.2) 5px, rgba(255,255,255,0.2) 10px),
+    linear-gradient(to bottom, rgba(0,0,0,0.05) 1px, transparent 1px),
+    linear-gradient(to right, rgba(0,0,0,0.05) 1px, transparent 1px);
+  background-size: 100% 100%, 8px 8px, 8px 8px;
+  backdrop-filter: blur(1px);
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }

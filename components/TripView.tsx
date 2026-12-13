@@ -1,19 +1,21 @@
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Tab, Member, EventCategory, UserProfile, Trip } from '../types';
 import { ScheduleView } from './ScheduleView';
-import { ExpenseView } from './ExpenseView';
-import { PlanningView } from './PlanningView';
-import { JournalView } from './JournalView';
 import { MemberProfileModal } from './MemberProfileModal';
-import { Calendar, CircleDollarSign, BookOpen, ShoppingBag, Settings, LogOut, Download, FileSpreadsheet, ChevronLeft, ChevronRight, Plus, Image as ImageIcon, UserPlus, UserCheck, Loader2, AlertCircle, Share2, Scissors, Check, X, Star, Award, MapPin, Heart, Compass, Plane, Tent, Ticket, Camera, Pencil, Sparkles, Footprints, Trash2 } from 'lucide-react';
+import { TripCoverImage } from './TripCoverImage';
+import { Calendar, CircleDollarSign, BookOpen, ShoppingBag, Settings, LogOut, Download, FileSpreadsheet, ChevronLeft, ChevronRight, ChevronDown, Plus, Image as ImageIcon, UserPlus, UserCheck, Loader2, AlertCircle, Share2, Scissors, Check, X, Star, Award, MapPin, Heart, Compass, Plane, Tent, Ticket, Camera, Pencil, Sparkles, Footprints, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { collection, onSnapshot, doc, updateDoc, setDoc, getDocs, query, orderBy, addDoc, limit, arrayUnion, deleteDoc, writeBatch, where, getDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../services/firebase';
-import * as XLSX from 'xlsx';
 import Cropper from 'react-easy-crop';
 import { QRCodeSVG } from 'qrcode.react';
+import { SUPPORTED_CURRENCIES, suggestCurrencyFromLocation, inferTripDefaultCurrency } from '../utils/currency';
+
+const ExpenseView = lazy(() => import('./ExpenseView').then(m => ({ default: m.ExpenseView })));
+const PlanningView = lazy(() => import('./PlanningView').then(m => ({ default: m.PlanningView })));
+const JournalView = lazy(() => import('./JournalView').then(m => ({ default: m.JournalView })));
 
 interface TripViewProps {
   user: UserProfile;
@@ -34,7 +36,9 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [editName, setEditName] = useState('');
   const [editSubtitle, setEditSubtitle] = useState('');
+  const [editCountry, setEditCountry] = useState('');
   const [editCity, setEditCity] = useState('');
+  const [isCurrencyManuallyLocked, setIsCurrencyManuallyLocked] = useState(false);
   const [editStartDate, setEditStartDate] = useState('');
   const [editEndDate, setEditEndDate] = useState('');
   const [hasLegacyData, setHasLegacyData] = useState(false);
@@ -46,7 +50,9 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
   const [newMemberName, setNewMemberName] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
-  const [isDeleteTripModalOpen, setIsDeleteTripModalOpen] = useState(false);
+  const [tripDangerModalMode, setTripDangerModalMode] = useState<'delete' | 'exit' | null>(null);
+  const [isAdvancedToolsOpen, setIsAdvancedToolsOpen] = useState(false);
+  const [hasScannedOrphans, setHasScannedOrphans] = useState(false);
   const isReadOnly = false; // Public sharing removed
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
   const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
@@ -174,6 +180,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
         }
       }
       setOrphans(Array.from(foundOrphans));
+      setHasScannedOrphans(true);
     } catch (err) {
       console.error("Scan failed:", err);
     } finally {
@@ -273,6 +280,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
         setTrip({ id: docSnap.id, ...data });
         setEditName(data.name || '');
         setEditSubtitle(data.subtitle || '');
+        setEditCountry(data.country || '');
         setEditCity(data.city || '');
         setEditStartDate(data.startDate || '');
         setEditEndDate(data.endDate || '');
@@ -280,17 +288,22 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
         // Only attempt to set default currency if user is a member/owner and it's missing
         const isActuallyMember = data.memberUids?.includes(user.uid) || data.ownerUid === user.uid;
         if (!data.defaultCurrency && isActuallyMember) {
-          updateDoc(doc(db, 'trips', tripId), { defaultCurrency: 'KRW' });
+          const inferredCurrency = inferTripDefaultCurrency(data.country, data.city, data.name);
+          updateDoc(doc(db, 'trips', tripId), { defaultCurrency: inferredCurrency });
         }
       }
     });
 
     // Fetch members scoped to trip
     const unsubscribeMembers = onSnapshot(collection(db, 'trips', tripId, 'members'), (snapshot) => {
-      const fetchedMembers: Member[] = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      } as Member));
+      const fetchedMembers: Member[] = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          ...data,
+          avatar: data.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${doc.id}`
+        } as Member;
+      });
       fetchedMembers.sort((a, b) => a.id.localeCompare(b.id));
       
       const hasUser = fetchedMembers.some(m => m.id === user.uid);
@@ -334,7 +347,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
         const placeholder = members.find(m => m.id === placeholderId);
         if (!placeholder) return;
 
-        let finalAvatar = user.photoURL || placeholder.avatar;
+        let finalAvatar = user.photoURL || placeholder.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.uid}`;
         if (finalAvatar.startsWith('data:image')) {
           finalAvatar = await compressImage(finalAvatar, 200, 200, 0.7);
         }
@@ -504,16 +517,33 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
     });
   };
 
-  const handleUpdateTripInfo = async (field: 'name' | 'subtitle' | 'city' | 'startDate' | 'endDate' | 'defaultCurrency', value: any) => {
+  const handleUpdateTripInfo = async (
+    field: 'name' | 'subtitle' | 'country' | 'city' | 'startDate' | 'endDate' | 'defaultCurrency',
+    value: any
+  ) => {
     if (field === 'name') setEditName(value);
     if (field === 'subtitle') setEditSubtitle(value);
+    if (field === 'country') setEditCountry(value);
     if (field === 'city') setEditCity(value);
     if (field === 'startDate') setEditStartDate(value);
     if (field === 'endDate') setEditEndDate(value);
-    await updateDoc(doc(db, 'trips', tripId), { 
+    if (field === 'defaultCurrency') setIsCurrencyManuallyLocked(true);
+
+    const payload: Record<string, any> = {
       [field]: value,
-      updatedAt: serverTimestamp()
-    });
+      updatedAt: serverTimestamp(),
+    };
+
+    if ((field === 'country' || field === 'city') && !isCurrencyManuallyLocked) {
+      const nextCountry = field === 'country' ? value : editCountry;
+      const nextCity = field === 'city' ? value : editCity;
+      const suggested = suggestCurrencyFromLocation(nextCountry, nextCity);
+      if (suggested && suggested !== trip?.defaultCurrency) {
+        payload.defaultCurrency = suggested;
+      }
+    }
+
+    await updateDoc(doc(db, 'trips', tripId), payload);
   };
 
   const handleAddMember = async () => {
@@ -558,7 +588,10 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
 
   const exportToExcel = async () => {
     try {
-      const expensesSnap = await getDocs(collection(db, 'trips', tripId, 'expenses'));
+      const [XLSX, expensesSnap] = await Promise.all([
+        import('xlsx'),
+        getDocs(collection(db, 'trips', tripId, 'expenses'))
+      ]);
       const expensesData = expensesSnap.docs.map(doc => doc.data());
       
       const ws = XLSX.utils.json_to_sheet(expensesData);
@@ -570,15 +603,48 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
     }
   };
 
+  const tripStatusBadge = (() => {
+    if (!trip?.startDate || !trip?.endDate) return null;
+    const now = new Date();
+    const todayLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const parseLocalYMD = (ymd: string) => {
+      const parts = ymd.split('-').map(Number);
+      if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+      return new Date(parts[0], parts[1] - 1, parts[2]);
+    };
+    const startLocal = parseLocalYMD(trip.startDate);
+    const endLocal = parseLocalYMD(trip.endDate);
+    if (!startLocal || !endLocal) return null;
+
+    const msPerDay = 86400000;
+    if (todayLocal < startLocal) {
+      const daysUntil = Math.round((startLocal.getTime() - todayLocal.getTime()) / msPerDay);
+      return { type: 'upcoming' as const, label: `⏳ 倒數 ${daysUntil} 天出發` };
+    }
+    if (todayLocal <= endLocal) {
+      const dayNumber = Math.round((todayLocal.getTime() - startLocal.getTime()) / msPerDay) + 1;
+      return { type: 'active' as const, label: `✈️ 旅途中 Day ${dayNumber}` };
+    }
+    return { type: 'past' as const, label: '✨ 美好回憶' };
+  })();
+
+  const tabFallback = (
+    <div className="flex-1 flex items-center justify-center">
+      <Loader2 size={22} className="animate-spin text-slate-300" />
+    </div>
+  );
+
   const renderContent = () => {
     if (!trip) return <div className="flex-1 flex items-center justify-center text-slate-300 font-bold uppercase tracking-widest">Loading Trip...</div>;
 
+    const resolvedDefaultCurrency = trip.defaultCurrency || inferTripDefaultCurrency(trip.country, trip.city, trip.name);
+
     switch (activeTab) {
-      case Tab.SCHEDULE: return <ScheduleView members={members} tripId={tripId} startDate={trip.startDate} endDate={trip.endDate} theme={user.profileTheme} isReadOnly={isReadOnly} />;
-      case Tab.EXPENSE: return <ExpenseView members={members} tripId={tripId} currentUser={user} theme={user.profileTheme} isReadOnly={isReadOnly} defaultCurrency={trip.defaultCurrency} />;
-      case Tab.PLANNING: return <PlanningView members={members} tripId={tripId} currentUser={user} theme={user.profileTheme} isReadOnly={isReadOnly} />;
-      case Tab.JOURNAL: return <JournalView members={members} tripId={tripId} currentUser={user} theme={user.profileTheme} isReadOnly={isReadOnly} />;
-      default: return <ScheduleView members={members} tripId={tripId} startDate={trip.startDate} endDate={trip.endDate} isReadOnly={isReadOnly} />;
+      case Tab.SCHEDULE: return <ScheduleView members={members} tripId={tripId} startDate={trip.startDate} endDate={trip.endDate} theme={user.profileTheme} isReadOnly={isReadOnly} tripCity={trip?.city || trip?.country || ''} tripCountry={trip?.country || ''} tripName={trip?.name || 'GoGoTrip'} />;
+      case Tab.EXPENSE: return <Suspense fallback={tabFallback}><ExpenseView members={members} tripId={tripId} currentUser={user} theme={user.profileTheme} isReadOnly={isReadOnly} defaultCurrency={resolvedDefaultCurrency} /></Suspense>;
+      case Tab.PLANNING: return <Suspense fallback={tabFallback}><PlanningView members={members} tripId={tripId} currentUser={user} theme={user.profileTheme} isReadOnly={isReadOnly} /></Suspense>;
+      case Tab.JOURNAL: return <Suspense fallback={tabFallback}><JournalView members={members} tripId={tripId} currentUser={user} theme={user.profileTheme} isReadOnly={isReadOnly} /></Suspense>;
+      default: return <ScheduleView members={members} tripId={tripId} startDate={trip.startDate} endDate={trip.endDate} isReadOnly={isReadOnly} tripCity={trip?.city || trip?.country || ''} tripCountry={trip?.country || ''} tripName={trip?.name || 'GoGoTrip'} />;
     }
   };
 
@@ -596,7 +662,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
           您正在以「唯讀模式」查看此公開旅程
         </div>
       )}
-      <div className={`px-6 pt-8 pb-2 shrink-0 flex flex-col gap-4 relative z-30`} style={{ 
+      <div className={`px-5 pt-4 pb-1 shrink-0 flex flex-col gap-2 relative z-30`} style={{ 
         backgroundColor: 'transparent'
       }}>
         {/* Top Bar: Back, Share, Settings */}
@@ -605,11 +671,10 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
             onClick={onBack}
             className={`flex items-center justify-center active:scale-90 transition-all border ${
               user.profileTheme === 'handdrawn' ? 'w-8 h-8 rounded-full bg-white border-[#4B3F35]/30 text-[#4B3F35]' : 
-              user.profileTheme === 'scrapbook' ? 'w-9 h-9 rounded-xl bg-white border-stone-200 text-stone-500 shadow-sm' :
               'w-8 h-8 rounded-full bg-white/50 border-slate-100 text-slate-400'
             }`}
           >
-            <ChevronLeft size={user.profileTheme === 'scrapbook' ? 22 : 20} strokeWidth={3} />
+            <ChevronLeft size={20} strokeWidth={3} />
           </button>
 
           <div className="flex items-center gap-2">
@@ -617,17 +682,20 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               onClick={handleShareTrip}
               className={`flex items-center justify-center active:scale-90 transition-all border ${
                 user.profileTheme === 'handdrawn' ? 'w-8 h-8 rounded-full bg-white border-[#4B3F35]/30 text-[#4B3F35]' : 
-                user.profileTheme === 'scrapbook' ? 'w-9 h-9 rounded-xl bg-white border-stone-200 text-stone-500 shadow-sm' :
                 'w-8 h-8 rounded-full bg-white border-slate-50 text-slate-400'
               }`}
             >
               <Share2 size={16} strokeWidth={2.5} className={isCopied ? 'text-green-500' : ''} />
             </button>
             <button 
-              onClick={() => setIsSettingsOpen(true)}
+              onClick={() => {
+                setIsCurrencyManuallyLocked(false);
+                setIsAdvancedToolsOpen(false);
+                setHasScannedOrphans(false);
+                setIsSettingsOpen(true);
+              }}
               className={`flex items-center justify-center active:scale-90 transition-all border ${
                 user.profileTheme === 'handdrawn' ? 'w-8 h-8 rounded-full bg-white border-[#4B3F35]/30 text-[#4B3F35]' : 
-                user.profileTheme === 'scrapbook' ? 'w-9 h-9 rounded-xl bg-white border-stone-200 text-stone-500 shadow-sm' :
                 'w-8 h-8 rounded-full bg-white border-slate-50 text-slate-300'
               }`}
             >
@@ -648,11 +716,9 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               </div>
             ) : (
               <h1 className={`text-2xl font-black tracking-normal leading-none uppercase truncate drop-shadow-sm ${
-                user.profileTheme === 'handdrawn' ? 'text-[#4B3F35]' : 
-                user.profileTheme === 'scrapbook' ? 'text-stone-700 font-handdrawn' :
-                ''
-              }`} style={(!['handdrawn', 'scrapbook'].includes(user.profileTheme || '')) ? { color: 'var(--brand-color)' } : {}}>
-                {user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' 
+                user.profileTheme === 'handdrawn' ? 'text-[#4B3F35]' : ''
+              }`} style={user.profileTheme !== 'handdrawn' ? { color: 'var(--brand-color)' } : {}}>
+                {user.profileTheme === 'handdrawn'
                   ? (trip?.name || 'SEOUL GO').split(/(\s+)/).map((part, i) => {
                       if (/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]+$/.test(part)) {
                         return <span key={i} className="tracking-[0.18em]">{part}</span>;
@@ -662,23 +728,43 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                   : (trip?.name || 'SEOUL GO')}
               </h1>
             )}
-            <div className="flex items-center gap-2 overflow-hidden">
+            <div className="flex flex-wrap items-center gap-1.5">
               {trip?.subtitle && (
                 <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-normal whitespace-nowrap shrink-0 ${
-                  user.profileTheme === 'handdrawn' ? 'bg-[#4B3F35] text-white' : 
-                  user.profileTheme === 'scrapbook' ? 'bg-[#8B5E3C] text-white shadow-sm' :
-                  'text-white'
-                }`} style={(!['handdrawn', 'scrapbook'].includes(user.profileTheme || '')) ? { backgroundColor: 'var(--brand-color)' } : {}}>
+                  user.profileTheme === 'handdrawn' ? 'bg-[#4B3F35] text-white' : 'text-white'
+                }`} style={user.profileTheme !== 'handdrawn' ? { backgroundColor: 'var(--brand-color)' } : {}}>
                   {trip.subtitle}
                 </span>
               )}
               <div className={`text-[11px] font-black tracking-normal whitespace-nowrap shrink-0 ${
-                user.profileTheme === 'handdrawn' ? '' : 
-                user.profileTheme === 'scrapbook' ? 'text-stone-400' :
-                'text-slate-400'
+                user.profileTheme === 'handdrawn' ? '' : 'text-slate-400'
               }`} style={user.profileTheme === 'handdrawn' ? { color: 'var(--brand-color)' } : {}}>
                 {trip?.startDate?.replace(/-/g, '.') || '2026.01.30'} - {trip?.endDate?.split('-').slice(1).join('.') || '02.05'}
               </div>
+              {tripStatusBadge && (
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
+                    tripStatusBadge.type === 'active'
+                      ? ''
+                      : user.profileTheme === 'handdrawn'
+                      ? 'bg-[#FCFBF7] border-[#4B3F35]/20 text-[#4B3F35]'
+                      : user.profileTheme === 'hipster'
+                      ? 'bg-stone-50 border-stone-200 text-stone-600 font-hipster'
+                      : 'bg-white/80 border-slate-200/80 text-slate-600'
+                  }`}
+                  style={
+                    tripStatusBadge.type === 'active'
+                      ? {
+                          backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)',
+                          borderColor: 'rgba(var(--brand-color-rgb), 0.3)',
+                          color: 'var(--brand-color)',
+                        }
+                      : undefined
+                  }
+                >
+                  {tripStatusBadge.label}
+                </span>
+              )}
             </div>
           </div>
 
@@ -688,13 +774,11 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                 key={m.id} 
                 onClick={() => setViewingProfileId(m.id)}
                 className={`w-7 h-7 rounded-full border-2 overflow-hidden shadow-sm active:scale-90 transition-transform cursor-pointer shrink-0 ${
-                  user.profileTheme === 'handdrawn' ? 'border-[#4B3F35]/30' : 
-                  user.profileTheme === 'scrapbook' ? 'border-white' :
-                  'border-white bg-slate-100'
+                  user.profileTheme === 'handdrawn' ? 'border-[#4B3F35]/30' : 'border-white bg-slate-100'
                 }`}
                 style={{ zIndex: members.length - idx }}
               >
-                <img src={m.avatar} alt={m.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
               </button>
             ))}
           </div>
@@ -705,7 +789,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
       <main className="flex-1 min-h-0 overflow-hidden relative bg-transparent flex flex-col">
         {/* Migration Banner */}
         {hasLegacyData && (
-          <div className="absolute top-4 left-6 right-6 z-50">
+          <div className="absolute top-4 left-5 right-5 z-50">
             <motion.div 
               initial={{ opacity: 0, y: -20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -761,20 +845,63 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
       </main>
 
       {/* Bottom Navigation */}
-      <div className={`fixed bottom-0 left-0 right-0 max-w-md mx-auto z-[60] ${user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' ? 'px-0 bottom-0' : 'px-6 bottom-3'}`}>
+      <div className={`fixed bottom-0 left-0 right-0 max-w-md mx-auto z-[60] ${user.profileTheme === 'handdrawn' ? 'px-0 bottom-0' : 'px-5 bottom-3'}`}>
         <nav 
           className={`
-            ${user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' ? 
+            ${user.profileTheme === 'handdrawn' ? 
               'bg-white/95 backdrop-blur-md rounded-none border-t-[1.5px] flex items-stretch p-1 relative overflow-visible border-[#4B3F35]/15 shadow-[0_-12px_40px_rgba(75,63,53,0.12)]' : 
+              user.profileTheme === 'midnight' ? 'backdrop-blur-xl rounded-[24px] border flex pb-1' :
+              user.profileTheme === 'y2k' ? 'rounded-[8px] border-[1.5px] flex pb-1' :
+              user.profileTheme === 'pop' ? 'rounded-[12px] border-[1.5px] flex pb-1' :
+              user.profileTheme === 'film' ? 'rounded-[12px] border flex pb-1' :
+              user.profileTheme === 'sapphire' ? 'backdrop-blur-xl rounded-[24px] border-[1.5px] flex pb-1' :
               user.profileTheme === 'hipster' ? 'backdrop-blur-md border border-stone-100 shadow-sm rounded-2xl flex pb-1' :
-              user.profileTheme === 'watercolor' ? 'backdrop-blur-xl rounded-[32px] border border-sky-100/20 shadow-sm flex pb-1' :
               'backdrop-blur-md rounded-[24px] shadow-nav border border-slate-100/50 flex pb-1'} 
             justify-between
           `}
           style={{ 
-            backgroundColor: user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' ? undefined : 'rgba(255, 255, 255, 0.95)',
-            borderColor: user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' ? undefined : 'rgba(var(--brand-color-rgb), 0.15)',
-            boxShadow: user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' ? undefined : '0 8px 30px rgba(0,0,0,0.08)'
+            backgroundColor:
+              user.profileTheme === 'handdrawn'
+                ? undefined
+                : user.profileTheme === 'midnight'
+                ? 'rgba(15, 23, 42, 0.9)'
+                : user.profileTheme === 'y2k'
+                ? '#F8FAFC'
+                : user.profileTheme === 'pop'
+                ? '#FFFFFF'
+                : user.profileTheme === 'film'
+                ? '#FBF8F3'
+                : user.profileTheme === 'sapphire'
+                ? 'rgba(255, 255, 255, 0.8)'
+                : 'rgba(255, 255, 255, 0.95)',
+            borderColor:
+              user.profileTheme === 'handdrawn'
+                ? undefined
+                : user.profileTheme === 'midnight'
+                ? 'rgba(148, 163, 184, 0.22)'
+                : user.profileTheme === 'y2k'
+                ? '#94A3B8'
+                : user.profileTheme === 'pop'
+                ? '#18181B'
+                : user.profileTheme === 'film'
+                ? '#23201E'
+                : user.profileTheme === 'sapphire'
+                ? 'rgba(37, 99, 235, 0.22)'
+                : 'rgba(0, 0, 0, 0.06)',
+            boxShadow:
+              user.profileTheme === 'handdrawn'
+                ? undefined
+                : user.profileTheme === 'midnight'
+                ? '0 10px 30px rgba(2, 6, 23, 0.55)'
+                : user.profileTheme === 'y2k'
+                ? '2.5px 2.5px 0 rgba(100, 116, 139, 0.26)'
+                : user.profileTheme === 'pop'
+                ? '3px 3px 0 #18181B'
+                : user.profileTheme === 'film'
+                ? '0 6px 20px rgba(35, 32, 30, 0.12)'
+                : user.profileTheme === 'sapphire'
+                ? '0 8px 28px rgba(29, 95, 214, 0.18)'
+                : '0 8px 30px rgba(0,0,0,0.06)'
           }}
         >
           <NavButton active={activeTab === Tab.SCHEDULE} onClick={() => setActiveTab(Tab.SCHEDULE)} icon={Calendar} label="行程" theme={user.profileTheme} />
@@ -872,7 +999,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                     }}
                   >
                     <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-white shadow-sm shrink-0">
-                      <img src={m.avatar} alt={m.name} className="w-full h-full object-cover" />
+                      <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full object-cover" />
                     </div>
                     <div className="text-left flex-1">
                       <div className="text-sm font-black text-slate-700 transition-colors group-hover:opacity-80" style={{ color: 'var(--brand-color)' }}>{m.name}</div>
@@ -952,15 +1079,27 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                         className="w-full bg-transparent border-none outline-none font-bold text-slate-700 text-sm"
                       />
                     </div>
-                    <div className={`${user.profileTheme === 'handdrawn' ? 'p-3' : 'bg-slate-50 p-3 rounded-2xl border border-slate-100'}`}>
-                      <label className="text-[8px] font-black text-slate-300 uppercase mb-1 block">目的地城市 (以+分隔)</label>
-                      <input 
-                        type="text" 
-                        value={editCity} 
-                        onChange={(e) => handleUpdateTripInfo('city', e.target.value)}
-                        placeholder="例如：首爾+釜山"
-                        className="w-full bg-transparent border-none outline-none font-bold text-slate-700 text-sm"
-                      />
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className={`${user.profileTheme === 'handdrawn' ? 'p-3' : 'bg-slate-50 p-3 rounded-2xl border border-slate-100'}`}>
+                        <label className="text-[8px] font-black text-slate-300 uppercase mb-1 block">國家</label>
+                        <input 
+                          type="text" 
+                          value={editCountry} 
+                          onChange={(e) => handleUpdateTripInfo('country', e.target.value)}
+                          placeholder="例如：日本"
+                          className="w-full bg-transparent border-none outline-none font-bold text-slate-700 text-sm"
+                        />
+                      </div>
+                      <div className={`${user.profileTheme === 'handdrawn' ? 'p-3' : 'bg-slate-50 p-3 rounded-2xl border border-slate-100'}`}>
+                        <label className="text-[8px] font-black text-slate-300 uppercase mb-1 block">目的地城市 (以+分隔)</label>
+                        <input 
+                          type="text" 
+                          value={editCity} 
+                          onChange={(e) => handleUpdateTripInfo('city', e.target.value)}
+                          placeholder="例如：東京+熱海"
+                          className="w-full bg-transparent border-none outline-none font-bold text-slate-700 text-sm"
+                        />
+                      </div>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className={`${user.profileTheme === 'handdrawn' ? 'p-3' : 'bg-slate-50 p-3 rounded-2xl border border-slate-100'}`}>
@@ -983,21 +1122,20 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                       </div>
                     </div>
                     <div className={`${user.profileTheme === 'handdrawn' ? 'p-3' : 'bg-slate-50 p-3 rounded-2xl border border-slate-100'}`}>
-                      <label className="text-[8px] font-black text-slate-300 uppercase mb-1 block">旅程預設幣別 (當前國家貨幣)</label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[8px] font-black text-slate-300 uppercase">旅程預設幣別 (當前國家貨幣)</label>
+                        <span className="text-[8px] font-bold text-slate-400">
+                          {isCurrencyManuallyLocked ? '已手動指定' : '依地點自動建議'}
+                        </span>
+                      </div>
                       <select 
-                        value={trip?.defaultCurrency || 'KRW'} 
+                        value={trip?.defaultCurrency || inferTripDefaultCurrency(trip?.country, trip?.city, trip?.name)} 
                         onChange={(e) => handleUpdateTripInfo('defaultCurrency', e.target.value)}
                         className="w-full bg-transparent border-none outline-none font-bold text-slate-700 text-sm appearance-none"
                       >
-                        <option value="KRW">KRW - 韓元</option>
-                        <option value="JPY">JPY - 日圓</option>
-                        <option value="USD">USD - 美元</option>
-                        <option value="EUR">EUR - 歐元</option>
-                        <option value="THB">THB - 泰銖</option>
-                        <option value="VND">VND - 越南盾</option>
-                        <option value="HKD">HKD - 港幣</option>
-                        <option value="GBP">GBP - 英鎊</option>
-                        <option value="AUD">AUD - 澳幣</option>
+                        {SUPPORTED_CURRENCIES.map((c) => (
+                          <option key={c.code} value={c.code}>{c.label}</option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -1012,75 +1150,26 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                     </label>
                   </div>
                   <div className="h-32 rounded-3xl overflow-hidden border-2 border-slate-50 shadow-inner">
-                    <img src={trip?.coverImage} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                    <TripCoverImage
+                      src={trip?.coverImage}
+                      alt={trip?.name || '旅程封面'}
+                      seed={trip?.id || trip?.name}
+                      className="w-full h-full object-cover"
+                    />
                   </div>
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-3">
                     <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 block">成員名單</label>
-                    <div className="flex gap-4">
-                      <button 
-                        onClick={scanForOrphans}
-                        disabled={isSearchingOrphans}
-                        className="text-[10px] font-black text-amber-500 uppercase tracking-widest flex items-center gap-1 hover:underline disabled:opacity-50"
-                      >
-                        {isSearchingOrphans ? '掃描中...' : '資料修復'}
-                      </button>
-                      <button 
-                        onClick={() => setIsAddMemberModalOpen(true)} 
-                        className="text-[10px] font-black uppercase tracking-widest flex items-center gap-1"
-                        style={{ color: 'var(--brand-color)' }}
-                      >
-                        <UserPlus size={12} /> 新增成員
-                      </button>
-                    </div>
+                    <button 
+                      onClick={() => setIsAddMemberModalOpen(true)} 
+                      className="text-[10px] font-black uppercase tracking-widest flex items-center gap-1"
+                      style={{ color: 'var(--brand-color)' }}
+                    >
+                      <UserPlus size={12} /> 新增成員
+                    </button>
                   </div>
-
-                  {orphans.length > 0 && (
-                    <div className="mb-6 p-4 bg-amber-50 rounded-2xl border border-amber-100 animate-in fade-in slide-in-from-top-2">
-                        <h5 className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-1">偵測到遺失的資料</h5>
-                        <p className="text-[9px] text-amber-500 font-bold mb-3 leading-tight">有部分資料屬於舊的身份 (ID: {orphans.join(', ')})，請點擊「執行修復」歸還給正確的旅伴：</p>
-                        <div className="space-y-3">
-                          {orphans.map(oid => (
-                            <div key={oid} className="p-3 bg-white rounded-2xl shadow-sm border border-amber-100/50">
-                               <div className="flex items-center justify-between mb-2">
-                                 <span className="text-[10px] font-black text-amber-600 bg-amber-100/50 px-2 py-0.5 rounded-full">遺失 ID: {oid}</span>
-                                 {isRescuing && <Loader2 size={12} className="animate-spin text-amber-500" />}
-                               </div>
-                               <div className="flex gap-2">
-                                 <select 
-                                   value={rescueSelections[oid] || ''}
-                                   onChange={(e) => setRescueSelections(prev => ({ ...prev, [oid]: e.target.value }))}
-                                   className="flex-1 p-2 bg-slate-50 rounded-xl text-[10px] font-black border-none outline-none focus:ring-1 ring-amber-200"
-                                 >
-                                    <option value="">選擇接收資料的旅伴...</option>
-                                    {members.map(m => (
-                                      <option key={m.id} value={m.id}>{m.name}</option>
-                                    ))}
-                                 </select>
-                                 <button
-                                   onClick={() => {
-                                     const targetId = rescueSelections[oid];
-                                     if (targetId) rescueOrphans(oid, targetId);
-                                     else alert("請先選擇一位旅伴！");
-                                   }}
-                                   disabled={isRescuing || !rescueSelections[oid]}
-                                   className="px-4 py-2 bg-amber-500 text-white rounded-xl text-[10px] font-black shadow-sm active:scale-95 disabled:bg-slate-200 disabled:text-slate-400 transition-all flex items-center gap-2 min-w-[80px] justify-center"
-                                 >
-                                   {isRescuing ? (
-                                     <>
-                                       <Loader2 size={12} className="animate-spin" />
-                                       修復中
-                                     </>
-                                   ) : '執行修復'}
-                                 </button>
-                               </div>
-                            </div>
-                          ))}
-                        </div>
-                    </div>
-                  )}
 
                   <div className="space-y-3">
                     {members.map(m => (
@@ -1089,7 +1178,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                           onClick={() => setViewingProfileId(m.id)}
                           className="relative group active:scale-95 transition-transform"
                         >
-                          <img src={m.avatar} alt={m.name} className="w-12 h-12 rounded-full object-cover border-2 border-white shadow-sm" />
+                          <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-12 h-12 rounded-full object-cover border-2 border-white shadow-sm" />
                           <div className="absolute inset-0 bg-black/5 group-hover:bg-black/0 transition-colors rounded-full" />
                         </button>
                         <div className="flex-1 min-w-0">
@@ -1107,43 +1196,119 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                 </div>
               </div>
 
-              <div className="mt-10 flex flex-col gap-3">
-                {trip?.ownerUid === user.uid ? (
-                  <button 
-                    onClick={() => setIsDeleteTripModalOpen(true)}
-                    className="w-full py-4 bg-rose-50 text-rose-500 rounded-2xl font-black text-sm active:scale-95 transition-all flex items-center justify-center gap-2"
-                  >
-                    <Trash2 size={18} /> 刪除旅程
-                  </button>
-                ) : (
-                  <button 
-                    onClick={async () => {
-                      if (confirm(`確定要退出「${trip?.name}」嗎？`)) {
-                        try {
-                          setIsExiting(true);
-                          const updatedMembers = trip!.memberUids.filter(id => id !== user.uid);
-                          await updateDoc(doc(db, 'trips', tripId), { memberUids: updatedMembers });
-                          await deleteDoc(doc(db, 'trips', tripId, 'members', user.uid));
-                          navigate('/');
-                        } catch (err) {
-                          console.error("Exit failed:", err);
-                        } finally {
-                          setIsExiting(false);
-                        }
-                      }
-                    }}
-                    disabled={isExiting}
-                    className="w-full py-4 bg-slate-50 text-slate-400 rounded-2xl font-black text-sm active:scale-95 transition-all flex items-center justify-center gap-2"
-                  >
-                    {isExiting ? <Loader2 size={18} className="animate-spin" /> : <LogOut size={18} />} 退出旅程
-                  </button>
-                )}
+              <div className="mt-8">
                 <button 
                   onClick={() => setIsSettingsOpen(false)}
                   className="w-full py-4 bg-slate-900 text-white rounded-xl font-black text-sm shadow-xl active:scale-95 transition-all"
                 >
                   完成設定
                 </button>
+              </div>
+
+              {/* Collapsible Advanced Tools */}
+              <div className="mt-6 pt-5 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsAdvancedToolsOpen(prev => !prev)}
+                  className="w-full flex items-center justify-between py-1 text-left text-[11px] font-black text-slate-400 hover:text-slate-600 transition-colors"
+                >
+                  <span>進階工具</span>
+                  <ChevronDown size={15} className={`transition-transform duration-200 ${isAdvancedToolsOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {isAdvancedToolsOpen && (
+                  <div className="mt-3 space-y-3">
+                    <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-700">資料修復</p>
+                        <p className="text-[10px] font-medium text-slate-400 mt-0.5">掃描並歸還舊成員遺失的記帳或清單紀錄</p>
+                      </div>
+                      <button 
+                        type="button"
+                        onClick={scanForOrphans}
+                        disabled={isSearchingOrphans}
+                        className="shrink-0 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 text-[10px] font-black active:scale-95 transition-all disabled:opacity-50"
+                      >
+                        {isSearchingOrphans ? '掃描中...' : '開始掃描'}
+                      </button>
+                    </div>
+
+                    {hasScannedOrphans && orphans.length === 0 && (
+                      <p className="text-[10px] font-bold text-emerald-600 px-1">
+                        ✓ 所有成員資料皆完整，沒有偵測到遺失的紀錄。
+                      </p>
+                    )}
+
+                    {orphans.length > 0 && (
+                      <div className="p-4 bg-amber-50 rounded-2xl border border-amber-100">
+                        <h5 className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-1">偵測到遺失的資料</h5>
+                        <p className="text-[9px] text-amber-500 font-bold mb-3 leading-tight">有部分資料屬於舊的身份 (ID: {orphans.join(', ')})，請點擊「執行修復」歸還給正確的旅伴：</p>
+                        <div className="space-y-3">
+                          {orphans.map(oid => (
+                            <div key={oid} className="p-3 bg-white rounded-2xl shadow-sm border border-amber-100/50">
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="text-[10px] font-black text-amber-600 bg-amber-100/50 px-2 py-0.5 rounded-full">遺失 ID: {oid}</span>
+                                {isRescuing && <Loader2 size={12} className="animate-spin text-amber-500" />}
+                              </div>
+                              <div className="flex gap-2">
+                                <select 
+                                  value={rescueSelections[oid] || ''}
+                                  onChange={(e) => setRescueSelections(prev => ({ ...prev, [oid]: e.target.value }))}
+                                  className="flex-1 p-2 bg-slate-50 rounded-xl text-[10px] font-black border-none outline-none focus:ring-1 ring-amber-200"
+                                >
+                                  <option value="">選擇接收資料的旅伴...</option>
+                                  {members.map(m => (
+                                    <option key={m.id} value={m.id}>{m.name}</option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const targetId = rescueSelections[oid];
+                                    if (targetId) rescueOrphans(oid, targetId);
+                                    else alert("請先選擇一位旅伴！");
+                                  }}
+                                  disabled={isRescuing || !rescueSelections[oid]}
+                                  className="px-4 py-2 bg-amber-500 text-white rounded-xl text-[10px] font-black shadow-sm active:scale-95 disabled:bg-slate-200 disabled:text-slate-400 transition-all flex items-center gap-2 min-w-[80px] justify-center"
+                                >
+                                  {isRescuing ? (
+                                    <>
+                                      <Loader2 size={12} className="animate-spin" />
+                                      修復中
+                                    </>
+                                  ) : '執行修復'}
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Danger Zone */}
+              <div className="mt-5 pt-5 border-t border-rose-100/80">
+                <label className="text-[10px] font-black text-rose-400/80 uppercase tracking-widest ml-1 mb-2.5 block">危險操作區</label>
+                {trip?.ownerUid === user.uid ? (
+                  <button 
+                    type="button"
+                    onClick={() => setTripDangerModalMode('delete')}
+                    className="w-full py-3.5 bg-rose-50 text-rose-500 border border-rose-100 rounded-2xl font-black text-xs active:scale-95 transition-all flex items-center justify-center gap-2 hover:bg-rose-100/70"
+                  >
+                    <Trash2 size={16} /> 刪除這趟旅程
+                  </button>
+                ) : (
+                  <button 
+                    type="button"
+                    onClick={() => setTripDangerModalMode('exit')}
+                    disabled={isExiting}
+                    className="w-full py-3.5 bg-rose-50/70 text-rose-500 border border-rose-100 rounded-2xl font-black text-xs active:scale-95 transition-all flex items-center justify-center gap-2 hover:bg-rose-100/70 disabled:opacity-50"
+                  >
+                    {isExiting ? <Loader2 size={16} className="animate-spin" /> : <LogOut size={16} />} 退出這趟旅程
+                  </button>
+                )}
               </div>
             </motion.div>
           </div>
@@ -1202,15 +1367,15 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
         )}
       </AnimatePresence>
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete / Exit Trip Confirmation Modal */}
       <AnimatePresence>
-        {isDeleteTripModalOpen && (
+        {tripDangerModalMode && (
           <div className="fixed inset-0 z-[200] flex items-center justify-center p-6">
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setIsDeleteTripModalOpen(false)}
+              onClick={() => !(isDeleting || isExiting) && setTripDangerModalMode(null)}
               className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
             />
             <motion.div 
@@ -1220,36 +1385,70 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               className="relative w-full max-w-xs bg-white rounded-[32px] p-8 shadow-2xl text-center"
             >
               <div className="w-16 h-16 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-4 text-rose-500">
-                <Trash2 size={32} />
+                {tripDangerModalMode === 'delete' ? <Trash2 size={32} /> : <LogOut size={32} />}
               </div>
-              <h3 className="text-xl font-black text-slate-800 mb-2 font-sans">刪除旅程？</h3>
-              <p className="text-slate-400 text-xs font-bold mb-8 leading-relaxed font-sans px-4">
-                確定要刪除旅程嗎？此動作將會「永久刪除」旅程內的所有行程、記帳與照片，所有成員都將失去存取權，且無法復原。
+              <h3 className="text-xl font-black text-slate-800 mb-2 font-sans">
+                {tripDangerModalMode === 'delete' ? '刪除這趟旅程？' : '退出這趟旅程？'}
+              </h3>
+              <p className="text-slate-400 text-xs font-bold mb-8 leading-relaxed font-sans px-2">
+                {tripDangerModalMode === 'delete'
+                  ? `確定要刪除「${trip?.name}」嗎？此動作將會「永久刪除」旅程內的所有行程、記帳與照片，所有成員都將失去存取權，且無法復原。`
+                  : `確定要退出「${trip?.name}」嗎？退出後您將無法再查看或編輯此旅程，該旅程也不會再出現在您的首頁。`
+                }
               </p>
               <div className="flex gap-3">
                 <button 
-                  onClick={() => setIsDeleteTripModalOpen(false)}
-                  disabled={isDeleting}
+                  type="button"
+                  onClick={() => setTripDangerModalMode(null)}
+                  disabled={isDeleting || isExiting}
                   className="flex-1 py-3.5 rounded-2xl bg-slate-100 text-slate-500 text-xs font-black active:scale-95 transition-all"
                 >
                   取消
                 </button>
                 <button 
+                  type="button"
                   onClick={async () => {
-                    try {
-                      setIsDeleting(true);
-                      await deleteDoc(doc(db, 'trips', tripId));
-                      navigate('/');
-                    } catch (err) {
-                      console.error("Delete failed:", err);
-                      alert("刪除失敗");
-                      setIsDeleting(false);
+                    if (tripDangerModalMode === 'delete') {
+                      try {
+                        setIsDeleting(true);
+                        await deleteDoc(doc(db, 'trips', tripId));
+                        setTripDangerModalMode(null);
+                        setIsSettingsOpen(false);
+                        navigate('/');
+                      } catch (err) {
+                        console.error("Delete failed:", err);
+                        setIsDeleting(false);
+                      }
+                    } else {
+                      try {
+                        setIsExiting(true);
+                        const tripRef = doc(db, 'trips', tripId);
+                        const tripSnap = await getDoc(tripRef);
+                        if (tripSnap.exists()) {
+                          const data = tripSnap.data() as Trip;
+                          const updatedMembers = (data.memberUids || []).filter(id => id !== user.uid);
+                          await updateDoc(tripRef, { memberUids: updatedMembers });
+                          await deleteDoc(doc(db, 'trips', tripId, 'members', user.uid));
+                        }
+                        setTripDangerModalMode(null);
+                        setIsSettingsOpen(false);
+                        navigate('/');
+                      } catch (err) {
+                        console.error("Exit failed:", err);
+                        setIsExiting(false);
+                      }
                     }
                   }}
-                  disabled={isDeleting}
+                  disabled={isDeleting || isExiting}
                   className="flex-1 py-3.5 rounded-2xl bg-rose-500 text-white text-xs font-black shadow-lg shadow-rose-100 active:scale-95 transition-all flex items-center justify-center gap-2"
                 >
-                  {isDeleting ? <Loader2 size={14} className="animate-spin" /> : '確定刪除'}
+                  {isDeleting || isExiting ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : tripDangerModalMode === 'delete' ? (
+                    '確定刪除'
+                  ) : (
+                    '確定退出'
+                  )}
                 </button>
               </div>
             </motion.div>
@@ -1402,7 +1601,7 @@ const MemberNameInput = ({ member, onUpdate }: { member: Member, onUpdate: (id: 
 };
 
 const NavButton: React.FC<NavButtonProps> = ({ active, onClick, icon: Icon, label, theme }) => {
-  const isHanddrawn = theme === 'handdrawn' || theme === 'scrapbook';
+  const isHanddrawn = theme === 'handdrawn';
   const isHipster = theme === 'hipster';
   const isWatercolor = theme === 'watercolor';
   

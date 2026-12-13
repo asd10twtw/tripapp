@@ -10,12 +10,13 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@vis.gl/react-google-maps": "^1.8.3",
+    "@types/leaflet": "^1.9.23",
     "axios": "^1.15.0",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.6.1",
     "express": "^4.22.1",
     "firebase": "^12.8.0",
+    "leaflet": "^1.9.4",
     "lucide-react": "^0.562.0",
     "motion": "^12.38.0",
     "qrcode.react": "^4.2.0",

@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from 'react';
-import { UserProfile, Trip, Expense } from '../types';
+import { UserProfile, Trip, Expense, ProfileTheme } from '../types';
 import { Settings, Bell, Moon, LogOut, ChevronRight, Award, Calendar, MapPin, Github, Pencil, X, Image as ImageIcon, Loader2, Check, Scissors, Wallet, Clock, Heart, Star, Sparkles, Compass, Plane, Tent, Ticket, Camera, Footprints, Flag } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { logout } from '../services/firebase';
@@ -259,40 +259,217 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
     reader.readAsDataURL(file);
   };
 
-  const handleProfileThemeSelect = async (themeId: 'minimalist' | 'hipster' | 'handdrawn') => {
+  const THEME_COLOR_PALETTES: Record<ProfileTheme, ReadonlyArray<{ name: string; value: string }>> = {
+    minimalist: [
+      { name: '經典藍', value: '#3D74B6' },
+      { name: '質感岩灰', value: '#475569' },
+      { name: '鼠尾草綠', value: '#5F8575' },
+      { name: '蜜桃玫瑰', value: '#D47272' },
+    ],
+    hipster: [
+      { name: '莫蘭迪灰綠', value: '#6E8B74' },
+      { name: '拿鐵褐', value: '#8C735B' },
+      { name: '霧霾藍', value: '#647D94' },
+      { name: '煙燻梅', value: '#8E6B7B' },
+    ],
+    handdrawn: [
+      { name: '焦糖可可', value: '#8B5E3C' },
+      { name: '草莓奶昔', value: '#D9777F' },
+      { name: '蜂蜜芥末', value: '#C68B2C' },
+      { name: '森林豆綠', value: '#5E8B62' },
+    ],
+    midnight: [
+      { name: '香檳金', value: '#EAB308' },
+      { name: '星光冰藍', value: '#60A5FA' },
+      { name: '月光紫', value: '#A78BFA' },
+      { name: '極光薄荷', value: '#34D399' },
+    ],
+    sapphire: [
+      { name: '珍珠寶藍', value: '#1D5FD6' },
+      { name: '冰川蔚藍', value: '#2563EB' },
+      { name: '星雲藍紫', value: '#4F46E5' },
+      { name: '冷霧灰藍', value: '#3B6E9C' },
+    ],
+    y2k: [
+      { name: '薰衣草紫', value: '#7C6CF0' },
+      { name: '千禧粉', value: '#EC4899' },
+      { name: '冰霧天藍', value: '#3B82F6' },
+      { name: '薄荷蘇打', value: '#10B981' },
+    ],
+    pop: [
+      { name: '活力珊瑚', value: '#F43F5E' },
+      { name: '電光天藍', value: '#0284C7' },
+      { name: '青檸綠', value: '#16A34A' },
+      { name: '芥末亮黃', value: '#CA8A04' },
+    ],
+    film: [
+      { name: '底片焦糖褐', value: '#6B5344' },
+      { name: '富士膠片綠', value: '#3D5A4C' },
+      { name: '冷灰銀鹽', value: '#4B5563' },
+      { name: '舊銅暗金', value: '#9A7443' },
+    ],
+  };
+
+  const profileThemes: ReadonlyArray<{
+    id: ProfileTheme;
+    name: string;
+    subtitle: string;
+    icon: string;
+    defaultColor: string;
+    previewBg: string;
+    previewCard: string;
+    previewBorder: string;
+    previewAccent: string;
+    previewAccent2: string;
+    isDark?: boolean;
+  }> = [
+    {
+      id: 'minimalist',
+      name: '極簡現代',
+      subtitle: '純淨清爽',
+      icon: '✨',
+      defaultColor: THEME_COLOR_PALETTES.minimalist[0].value,
+      previewBg: '#F7F7F5',
+      previewCard: '#FFFFFF',
+      previewBorder: 'rgba(0, 0, 0, 0.08)',
+      previewAccent: '#3D74B6',
+      previewAccent2: '#475569',
+    },
+    {
+      id: 'hipster',
+      name: '文青雜誌',
+      subtitle: '柔霧紙感',
+      icon: '🌿',
+      defaultColor: THEME_COLOR_PALETTES.hipster[0].value,
+      previewBg: '#F5F4F0',
+      previewCard: '#FFFFFF',
+      previewBorder: '#E7E5E4',
+      previewAccent: '#6E8B74',
+      previewAccent2: '#8C735B',
+    },
+    {
+      id: 'handdrawn',
+      name: '手繪手帳',
+      subtitle: '塗鴉紙膠帶',
+      icon: '🎨',
+      defaultColor: THEME_COLOR_PALETTES.handdrawn[0].value,
+      previewBg: '#FCFBF7',
+      previewCard: '#FFFFFF',
+      previewBorder: 'rgba(75, 63, 53, 0.25)',
+      previewAccent: '#8B5E3C',
+      previewAccent2: '#D9777F',
+    },
+    {
+      id: 'midnight',
+      name: '午夜星光',
+      subtitle: '深色護眼',
+      icon: '🌙',
+      defaultColor: THEME_COLOR_PALETTES.midnight[0].value,
+      previewBg: 'linear-gradient(135deg, #0F172A 0%, #172554 100%)',
+      previewCard: 'rgba(30, 41, 59, 0.92)',
+      previewBorder: 'rgba(148, 163, 184, 0.3)',
+      previewAccent: '#EAB308',
+      previewAccent2: '#60A5FA',
+      isDark: true,
+    },
+    {
+      id: 'sapphire',
+      name: '韓系寶藍',
+      subtitle: '夢幻應援',
+      icon: '💙',
+      defaultColor: THEME_COLOR_PALETTES.sapphire[0].value,
+      previewBg: 'linear-gradient(160deg, #CFE2FF 0%, #E6EEFF 48%, #DCE8FF 100%)',
+      previewCard: 'rgba(255, 255, 255, 0.82)',
+      previewBorder: 'rgba(37, 99, 235, 0.28)',
+      previewAccent: '#1D5FD6',
+      previewAccent2: '#4F46E5',
+    },
+    {
+      id: 'y2k',
+      name: 'Y2K 復古視窗',
+      subtitle: '冰霧紫桌面',
+      icon: '🪩',
+      defaultColor: THEME_COLOR_PALETTES.y2k[0].value,
+      previewBg: 'linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px), #ECEFF9',
+      previewCard: '#FFFFFF',
+      previewBorder: '#94A3B8',
+      previewAccent: '#7C6CF0',
+      previewAccent2: '#EC4899',
+    },
+    {
+      id: 'pop',
+      name: '韓系潮牌貼紙',
+      subtitle: '輕波普撞色',
+      icon: '🎨',
+      defaultColor: THEME_COLOR_PALETTES.pop[0].value,
+      previewBg: '#FFFDF7',
+      previewCard: '#FFFFFF',
+      previewBorder: '#18181B',
+      previewAccent: '#F43F5E',
+      previewAccent2: '#CA8A04',
+    },
+    {
+      id: 'film',
+      name: '35mm 復古底片',
+      subtitle: '日系電影感',
+      icon: '🎞️',
+      defaultColor: THEME_COLOR_PALETTES.film[0].value,
+      previewBg: '#EAE5DC',
+      previewCard: '#FBF8F3',
+      previewBorder: '#D5CEC2',
+      previewAccent: '#6B5344',
+      previewAccent2: '#9A7443',
+    },
+  ];
+
+  const rawThemeStr = user.profileTheme as string | undefined;
+  const activeThemeId: ProfileTheme = (
+    rawThemeStr === 'scrapbook'
+      ? 'handdrawn'
+      : rawThemeStr && rawThemeStr in THEME_COLOR_PALETTES
+      ? rawThemeStr
+      : 'minimalist'
+  ) as ProfileTheme;
+
+  const themeColors = THEME_COLOR_PALETTES[activeThemeId];
+  const activeThemeMeta = profileThemes.find((t) => t.id === activeThemeId) || profileThemes[0];
+
+  const handleProfileThemeSelect = async (themeId: ProfileTheme) => {
+    const defaultColor = THEME_COLOR_PALETTES[themeId]?.[0]?.value || '#3D74B6';
+
+    // Immediate visual preview before Firestore roundtrip completes
+    document.body.classList.remove(
+      'theme-minimalist',
+      'theme-hipster',
+      'theme-handdrawn',
+      'theme-scrapbook',
+      'theme-midnight',
+      'theme-matcha',
+      'theme-sapphire',
+      'theme-butter',
+      'theme-y2k',
+      'theme-pop',
+      'theme-film',
+      'theme-ticket',
+      'theme-watercolor'
+    );
+    document.body.classList.add(`theme-${themeId}`);
+
+    const hex = defaultColor.replace('#', '');
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+    document.documentElement.style.setProperty('--brand-color', defaultColor);
+    document.documentElement.style.setProperty('--brand-color-rgb', `${r}, ${g}, ${b}`);
+
     const updates: any = { 
       profileTheme: themeId,
+      themeColor: defaultColor,
       updatedAt: serverTimestamp()
     };
-    
-    // Automatically set a suitable color based on theme
-    if (themeId === 'hipster') {
-      updates.themeColor = '#8BA88E'; // Morandi Green
-    } else if (themeId === 'handdrawn') {
-      updates.themeColor = '#8B5E3C'; // Hand-drawn Brown
-    } else {
-      updates.themeColor = '#3D74B6'; // Classic Blue
-    }
 
     await updateDoc(doc(db, 'users', user.uid), updates);
   };
-
-  const profileThemes = [
-    { id: 'minimalist', name: '極簡風', icon: '✨' },
-    { id: 'hipster', name: '文青風', icon: '🌿' },
-    { id: 'handdrawn', name: '手繪風', icon: '🎨' },
-  ] as const;
-
-  const themeColors = [
-    { name: '經典藍', value: '#3D74B6' },
-    { name: '莫蘭迪灰', value: '#94A3B8' },
-    { name: '莫蘭迪灰綠', value: '#8BA88E' },
-    { name: '莫蘭迪粉', value: '#C9A9A6' },
-    { name: '莫蘭迪藍', value: '#7D9BB0' },
-    { name: '莫蘭迪紫', value: '#A696C1' },
-    { name: '手繪粉', value: '#FFB7B2' },
-    { name: '手繪棕', value: '#8B5E3C' },
-  ];
 
   const getThemeStyles = () => {
     switch (user.profileTheme) {
@@ -312,8 +489,58 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
           header: 'bg-transparent border-b border-[#4B3F35]/10',
           card: 'bg-white border-[1.5px] border-[#4B3F35]/10 shadow-[4px_4px_0_0_rgba(75,63,53,0.03)]',
           font: 'font-handdrawn',
-          accent: '', // Will use inline style or brand classes
+          accent: '',
           badge: 'bg-[#FDFCF8] border border-[#4B3F35]/10 rounded-none px-2 py-0.5 text-[9px]',
+          brandColor: 'var(--brand-color)'
+        };
+      case 'midnight':
+        return {
+          container: 'bg-transparent',
+          header: 'bg-transparent border-b border-slate-700/60',
+          card: 'bg-white rounded-[28px] border border-slate-700/60 shadow-lg',
+          font: 'font-sans',
+          accent: 'text-slate-400',
+          badge: 'bg-slate-800/80 text-amber-300 border border-slate-700 rounded-md px-2 py-0.5 text-[9px]',
+          brandColor: '#FBBF24'
+        };
+      case 'sapphire':
+        return {
+          container: 'bg-transparent',
+          header: 'bg-transparent border-b border-blue-300/40',
+          card: 'bg-white rounded-[28px] border border-blue-300/40 shadow-soft',
+          font: 'font-sans',
+          accent: 'text-[#4D6A9A]',
+          badge: 'bg-white/80 text-[#1D5FD6] border border-blue-300/60 rounded-full px-2 py-0.5 text-[9px]',
+          brandColor: '#1D5FD6'
+        };
+      case 'y2k':
+        return {
+          container: 'bg-transparent',
+          header: 'bg-transparent border-b border-slate-300',
+          card: 'bg-white rounded-[8px] border-[1.5px] border-slate-400',
+          font: 'font-sans',
+          accent: 'text-slate-500',
+          badge: 'bg-[#EEF2FF] text-indigo-600 border border-slate-400 rounded-[4px] px-2 py-0.5 text-[9px] font-mono',
+          brandColor: '#6366F1'
+        };
+      case 'pop':
+        return {
+          container: 'bg-transparent',
+          header: 'bg-transparent border-b border-zinc-900/15',
+          card: 'bg-white rounded-[12px] border-[1.5px] border-zinc-900',
+          font: 'font-sans',
+          accent: 'text-zinc-600',
+          badge: 'bg-[#FACC15] text-zinc-900 border border-zinc-900 rounded-md px-2 py-0.5 text-[9px] font-black',
+          brandColor: '#FF6B4A'
+        };
+      case 'film':
+        return {
+          container: 'bg-transparent',
+          header: 'bg-transparent border-b border-[#D5CEC2]',
+          card: 'bg-white rounded-[10px] border border-[#D5CEC2] shadow-sm',
+          font: 'font-sans',
+          accent: 'text-[#6B655E]',
+          badge: 'bg-[#F3EFE7] text-[#6B5344] border border-[#D5CEC2] rounded-sm px-2 py-0.5 text-[9px] font-mono',
           brandColor: 'var(--brand-color)'
         };
       case 'minimalist':
@@ -353,7 +580,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
             if (memberSnap.exists()) {
               await updateDoc(memberDocRef, {
                 name: editName,
-                avatar: editPhoto,
+                avatar: editPhoto || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.uid}`,
                 updatedAt: serverTimestamp()
               });
             }
@@ -572,9 +799,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                       {interest}
                     </div>
                   ))}
-                  <div className="px-2 py-0.5 bg-stone-100 text-[6px] font-hipster text-stone-400 uppercase tracking-widest hidden sm:block shrink-0">
-                    {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} UTC
-                  </div>
                 </div>
               )}
             </div>
@@ -651,7 +875,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                 user.profileTheme === 'hipster' ? 'text-stone-400 font-hipster italic' :
                 'text-slate-400'
               }`}>
-                {profileThemes.find(t => t.id === (user.profileTheme || 'minimalist'))?.name}
+                {profileThemes.find(t => t.id === (user.profileTheme || 'minimalist'))?.name || '極簡現代'}
               </span>
               <ChevronRight size={14} className={`${
                 user.profileTheme === 'handdrawn' ? 'text-stone-300' : 
@@ -666,24 +890,186 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: 'auto', opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
-                  className="overflow-hidden px-4 pb-4 border-t border-slate-50 shadow-inner"
-                  style={user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' 
-                    ? { backgroundColor: 'rgba(var(--brand-color-rgb), 0.08)' } 
-                    : { backgroundColor: '#ffffff' }
+                  className="overflow-hidden px-3.5 pb-4 border-t border-slate-100 shadow-inner"
+                  style={
+                    user.profileTheme === 'midnight'
+                      ? { backgroundColor: 'rgba(15, 23, 42, 0.55)' }
+                      : user.profileTheme === 'handdrawn'
+                      ? { backgroundColor: 'rgba(var(--brand-color-rgb), 0.06)' }
+                      : { backgroundColor: 'rgba(248, 250, 252, 0.7)' }
                   }
                 >
-                  <div className="grid grid-cols-3 gap-3 pt-2">
-                    {profileThemes.map((theme) => (
-                      <button
-                        key={theme.id}
-                        onClick={() => handleProfileThemeSelect(theme.id)}
-                        className={`flex flex-col items-center gap-2 p-3 rounded-2xl transition-all border-2 ${user.profileTheme === theme.id || (!user.profileTheme && theme.id === 'minimalist') ? 'shadow-sm' : 'hover:bg-slate-50 border-transparent'}`}
-                        style={(user.profileTheme === theme.id || (!user.profileTheme && theme.id === 'minimalist')) ? { borderColor: 'var(--brand-color)', backgroundColor: 'rgba(var(--brand-color-rgb), 0.05)' } : {}}
-                      >
-                        <span className="text-xl">{theme.icon}</span>
-                        <span className={`text-[10px] font-black text-slate-600 ${user.profileTheme === 'hipster' ? 'font-hipster' : ''}`}>{theme.name}</span>
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-2 gap-2.5 pt-3">
+                    {profileThemes.map((theme) => {
+                      const isActive = activeThemeId === theme.id;
+                      return (
+                        <button
+                          key={theme.id}
+                          type="button"
+                          onClick={() => handleProfileThemeSelect(theme.id)}
+                          className={`group flex flex-col gap-2 p-2 rounded-2xl transition-all border-2 text-left active:scale-[0.98] ${
+                            isActive
+                              ? 'shadow-sm'
+                              : 'border-transparent hover:border-slate-200/80'
+                          }`}
+                          style={{
+                            borderColor: isActive ? 'var(--brand-color)' : undefined,
+                            backgroundColor: isActive
+                              ? 'rgba(var(--brand-color-rgb), 0.08)'
+                              : user.profileTheme === 'midnight'
+                              ? 'rgba(30, 41, 59, 0.65)'
+                              : 'rgba(255, 255, 255, 0.85)',
+                          }}
+                        >
+                          {/* Color Preview Thumbnail */}
+                          <div
+                            className="relative w-full h-14 rounded-xl p-2 flex flex-col justify-between overflow-hidden"
+                            style={{
+                              background: theme.previewBg,
+                              backgroundSize:
+                                theme.id === 'y2k' ? '10px 10px' : undefined,
+                              border: `1px solid ${theme.previewBorder}`,
+                            }}
+                          >
+                            {/* Miniature card mockup inside thumbnail */}
+                            {theme.id === 'y2k' ? (
+                              <div
+                                className="w-full h-8 rounded-[5px] overflow-hidden flex flex-col"
+                                style={{
+                                  background: '#FFFFFF',
+                                  border: '1.5px solid #94A3B8',
+                                  boxShadow: '2px 2px 0 rgba(100, 116, 139, 0.24)',
+                                }}
+                              >
+                                <div
+                                  className="h-2.5 px-1 flex items-center justify-end gap-0.5"
+                                  style={{
+                                    background: 'linear-gradient(90deg, #C7D2FE, #DDD6FE)',
+                                    borderBottom: '1px solid #94A3B8',
+                                  }}
+                                >
+                                  <span className="w-1.5 h-1.5 rounded-[1px] bg-white border border-slate-400" />
+                                  <span className="w-1.5 h-1.5 rounded-[1px] bg-white border border-slate-400" />
+                                  <span className="w-1.5 h-1.5 rounded-[1px] bg-white border border-slate-400" />
+                                </div>
+                                <div className="flex-1 px-1.5 flex items-center justify-between">
+                                  <span className="h-1.5 w-3/5 rounded-full bg-indigo-500/80" />
+                                  <span className="w-2 h-2 rounded-full bg-indigo-300" />
+                                </div>
+                              </div>
+                            ) : theme.id === 'pop' ? (
+                              <div
+                                className="w-full h-8 rounded-[7px] px-1.5 py-1 flex items-center justify-between"
+                                style={{
+                                  background: '#FFFFFF',
+                                  border: '1.5px solid #18181B',
+                                  boxShadow: '2px 2px 0 #18181B',
+                                }}
+                              >
+                                <div className="flex items-center gap-1">
+                                  <span className="w-2.5 h-2.5 rounded-full border border-zinc-900 bg-[#FF6B4A]" />
+                                  <span className="w-2.5 h-2.5 rounded-full border border-zinc-900 bg-[#FACC15]" />
+                                  <span className="w-2.5 h-2.5 rounded-full border border-zinc-900 bg-[#38BDF8]" />
+                                  <span className="w-2.5 h-2.5 rounded-full border border-zinc-900 bg-[#34D399]" />
+                                </div>
+                                <span className="h-1.5 w-6 rounded-full bg-zinc-900" />
+                              </div>
+                            ) : theme.id === 'film' ? (
+                              <div
+                                className="w-full h-8 rounded-[5px] overflow-hidden flex flex-col"
+                                style={{
+                                  background: '#FBF8F3',
+                                  border: '1px solid #D5CEC2',
+                                }}
+                              >
+                                <div className="h-2 bg-[#23201E] px-1 flex items-center justify-between">
+                                  {[0, 1, 2, 3, 4, 5, 6].map((dot) => (
+                                    <span key={dot} className="w-1.5 h-1 rounded-[0.5px] bg-[#FBF8F3]/85" />
+                                  ))}
+                                </div>
+                                <div className="flex-1 px-1.5 flex items-center justify-between">
+                                  <span className="h-1.5 w-1/2 rounded-full bg-[#23201E]/75" />
+                                  <span className="text-[7px] font-mono font-bold text-[#6B5344]">08:30</span>
+                                </div>
+                              </div>
+                            ) : (
+                              <div
+                                className="relative w-full h-7 rounded-lg px-2 py-1 flex items-center justify-between"
+                                style={{
+                                  background: theme.previewCard,
+                                  border: `1px solid ${theme.previewBorder}`,
+                                }}
+                              >
+                                {theme.id === 'handdrawn' && (
+                                  <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-5 h-1.5 washi-tape-grid bg-amber-200/75 rotate-[-2deg] border-x border-black/5" />
+                                )}
+                                <div className="flex flex-col gap-1 w-2/3">
+                                  <span
+                                    className="h-1.5 w-4/5 rounded-full"
+                                    style={{ backgroundColor: theme.previewAccent }}
+                                  />
+                                  <span
+                                    className="h-1 w-3/5 rounded-full opacity-50"
+                                    style={{ backgroundColor: theme.isDark ? '#94A3B8' : '#64748B' }}
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full"
+                                    style={{ backgroundColor: theme.previewAccent }}
+                                  />
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full"
+                                    style={{ backgroundColor: theme.previewAccent2 }}
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Bottom color bar / status indicator */}
+                            <div className="flex items-center justify-between">
+                              <span
+                                className="text-[9px] font-bold tracking-tight"
+                                style={{ color: theme.isDark ? '#CBD5E1' : '#64748B' }}
+                              >
+                                {theme.subtitle}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <span
+                                  className="w-4 h-1 rounded-full"
+                                  style={{ backgroundColor: theme.previewAccent }}
+                                />
+                                <span
+                                  className="w-2 h-1 rounded-full opacity-75"
+                                  style={{ backgroundColor: theme.previewAccent2 }}
+                                />
+                              </div>
+                            </div>
+
+                            {isActive && (
+                              <span
+                                className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center shadow-xs"
+                                style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
+                              >
+                                <Check size={10} strokeWidth={3} />
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Theme Icon + Chinese Name */}
+                          <div className="flex items-center gap-1.5 px-0.5">
+                            <span className="text-sm leading-none">{theme.icon}</span>
+                            <span
+                              className={`text-[11px] font-black truncate ${
+                                user.profileTheme === 'hipster' ? 'font-hipster' : ''
+                              } text-slate-700`}
+                            >
+                              {theme.name}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </motion.div>
               )}
@@ -717,11 +1103,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   user.profileTheme === 'handdrawn' ? 'text-stone-400' : 
                   user.profileTheme === 'hipster' ? 'text-stone-400 font-hipster' :
                   'text-slate-400'
-                }`}>自定義您的介面風格</p>
+                }`}>「{activeThemeMeta.name}」專屬配色</p>
               </div>
               <div 
                 className={`w-4 h-4 rounded-full border ${user.profileTheme === 'handdrawn' ? 'border-[#4B3F35]/20' : user.profileTheme === 'hipster' ? 'border-stone-200' : 'border-slate-200'}`} 
-                style={{ backgroundColor: user.themeColor || '#3D74B6' }}
+                style={{ backgroundColor: user.themeColor || activeThemeMeta.defaultColor }}
               />
               <ChevronRight size={14} className={`${
                 user.profileTheme === 'handdrawn' ? 'text-stone-400' : 
@@ -737,23 +1123,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   animate={{ height: 'auto', opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
                   className="overflow-hidden px-4 pb-4 border-t border-slate-50 shadow-inner"
-                  style={user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' 
-                    ? { backgroundColor: 'rgba(var(--brand-color-rgb), 0.08)' } 
-                    : { backgroundColor: '#ffffff' }
+                  style={
+                    user.profileTheme === 'midnight'
+                      ? { backgroundColor: 'rgba(15, 23, 42, 0.55)' }
+                      : user.profileTheme === 'handdrawn'
+                      ? { backgroundColor: 'rgba(var(--brand-color-rgb), 0.08)' }
+                      : { backgroundColor: 'rgba(248, 250, 252, 0.7)' }
                   }
                 >
-                  <div className="grid grid-cols-4 gap-3 pt-2">
-                    {themeColors.map((color) => (
-                      <button
-                        key={color.value}
-                        onClick={() => handleColorSelect(color.value)}
-                        className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all border-2 ${user.themeColor === color.value || (!user.themeColor && color.value === '#3D74B6') ? 'shadow-sm' : 'hover:bg-slate-50 border-transparent'}`}
-                        style={(user.themeColor === color.value || (!user.themeColor && color.value === '#3D74B6')) ? { borderColor: 'var(--brand-color)', backgroundColor: 'rgba(var(--brand-color-rgb), 0.05)' } : {}}
-                      >
-                        <div className="w-6 h-6 rounded-full shadow-sm" style={{ backgroundColor: color.value }} />
-                        <span className={`text-[8px] font-bold ${user.profileTheme === 'handdrawn' ? 'text-stone-500' : user.profileTheme === 'hipster' ? 'text-stone-500 font-hipster' : 'text-slate-500'}`}>{color.name}</span>
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-4 gap-3 pt-2.5">
+                    {themeColors.map((color) => {
+                      const isSelected =
+                        user.themeColor?.toLowerCase() === color.value.toLowerCase() ||
+                        (!user.themeColor && color.value === activeThemeMeta.defaultColor);
+                      return (
+                        <button
+                          key={color.value}
+                          onClick={() => handleColorSelect(color.value)}
+                          className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all border-2 ${isSelected ? 'shadow-sm' : 'hover:bg-slate-50 border-transparent'}`}
+                          style={isSelected ? { borderColor: 'var(--brand-color)', backgroundColor: 'rgba(var(--brand-color-rgb), 0.06)' } : {}}
+                        >
+                          <div className="w-6 h-6 rounded-full shadow-sm" style={{ backgroundColor: color.value }} />
+                          <span className={`text-[9px] font-bold whitespace-nowrap ${user.profileTheme === 'handdrawn' ? 'text-stone-500' : user.profileTheme === 'hipster' ? 'text-stone-500 font-hipster' : 'text-slate-500'}`}>{color.name}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </motion.div>
               )}

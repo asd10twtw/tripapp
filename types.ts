@@ -15,6 +15,16 @@ export interface Trip {
   defaultCurrency?: string;
 }
 
+export type ProfileTheme =
+  | 'minimalist'
+  | 'hipster'
+  | 'handdrawn'
+  | 'midnight'
+  | 'sapphire'
+  | 'y2k'
+  | 'pop'
+  | 'film';
+
 export interface UserProfile {
   uid: string;
   displayName: string;
@@ -24,7 +34,7 @@ export interface UserProfile {
   motto?: string;
   location?: string;
   interests?: string[];
-  profileTheme?: 'hipster' | 'minimalist' | 'scrapbook' | 'handdrawn';
+  profileTheme?: ProfileTheme;
   profileBg?: string;
 }
 
@@ -73,6 +83,11 @@ export interface ScheduleEvent {
   createdAt?: string;
   sortOrder?: number;
   isFlight?: boolean;
+  stayDays?: string | number;
+  checkIn?: string;
+  checkOut?: string;
+  address?: string;
+  transport?: string;
 }
 
 export interface PreTripTask {

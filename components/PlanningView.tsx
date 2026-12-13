@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { TodoItem, Member } from '../types';
 import { User } from 'firebase/auth';
-import { Check, Plus, ShoppingBasket, ShoppingBag, Trash2, MapPin, Image as ImageIcon, Camera, X, Loader2 } from 'lucide-react';
+import { Check, Plus, ShoppingBasket, ShoppingBag, Trash2, MapPin, Image as ImageIcon, Camera, X, Loader2, Users } from 'lucide-react';
 import { db } from '../services/firebase';
 import { collection, query, onSnapshot, addDoc, updateDoc, doc, deleteDoc, orderBy, serverTimestamp } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
@@ -18,7 +18,7 @@ interface PlanningViewProps {
 
 export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, currentUser, theme, isReadOnly }) => {
   const activeTab = 'shopping';
-  const [activeMemberId, setActiveMemberId] = useState<string>('');
+  const [activeMemberId, setActiveMemberId] = useState<string>('ALL');
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [newItemText, setNewItemText] = useState('');
   const [newItemLocation, setNewItemLocation] = useState('');
@@ -111,14 +111,9 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
 
   useEffect(() => {
     if (members.length > 0 && !activeMemberId) {
-        const found = members.find(m => m.id === currentUser?.uid);
-        if (found) {
-            setActiveMemberId(found.id);
-        } else {
-            setActiveMemberId(members[0].id);
-        }
+        setActiveMemberId('ALL');
     }
-  }, [members, activeMemberId, currentUser]);
+  }, [members, activeMemberId]);
 
   useEffect(() => {
     const q = query(collection(db, 'trips', tripId, 'todos'), orderBy('createdAt', 'desc'));
@@ -150,7 +145,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
   const activeMember = members.find(m => m.id === activeMemberId);
   // Be more flexible with legacy data: include items with missing type or different ownerId if they match the current member
   const filteredTodos = todos.filter(t => {
-    const isOwner = t.ownerId === activeMemberId;
+    const isOwner = activeMemberId === 'ALL' ? true : t.ownerId === activeMemberId;
     const isType = t.type === activeTab || !t.type || t.type === 'todo';
     return isOwner && isType;
   });
@@ -168,7 +163,10 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
 
   const addItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newItemText.trim() || !activeMemberId) return;
+    const targetOwnerId = activeMemberId === 'ALL'
+      ? (members.find(m => m.id === currentUser?.uid)?.id || currentUser?.uid || members[0]?.id)
+      : activeMemberId;
+    if (!newItemText.trim() || !targetOwnerId) return;
     
     try {
       await addDoc(collection(db, 'trips', tripId, 'todos'), { 
@@ -176,7 +174,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
         location: newItemLocation,
         image: newItemImage,
         completed: false, 
-        ownerId: activeMemberId, 
+        ownerId: targetOwnerId, 
         type: activeTab, 
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
@@ -275,10 +273,10 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
         )}
       </AnimatePresence>
 
-      <div className="flex-1 min-h-0 flex flex-col px-6 pt-4 pb-6 overflow-hidden bg-transparent">
+      <div className="flex-1 min-h-0 flex flex-col px-5 pt-4 pb-6 overflow-hidden bg-transparent">
       <div className="flex items-center justify-between mb-4 shrink-0">
         <div className="flex items-center gap-2">
-          {theme === 'handdrawn' || theme === 'scrapbook' ? (
+          {theme === 'handdrawn' ? (
             <div className="flex items-center gap-2">
               <div className="w-12 h-12">
                 <img 
@@ -327,6 +325,28 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
       <div className="mb-4 shrink-0">
         <label className="text-[9px] font-black text-slate-300 uppercase tracking-[0.2em] ml-2 mb-2 block">是誰想買？</label>
         <div className="flex gap-3 overflow-x-auto no-scrollbar py-1 px-1">
+          <button
+            type="button"
+            onClick={() => setActiveMemberId('ALL')}
+            className="flex flex-col items-center gap-1.5 shrink-0 transition-all"
+          >
+            <div 
+              className={`w-11 h-11 rounded-full border-2 p-0.5 transition-all flex items-center justify-center ${activeMemberId === 'ALL' ? 'scale-105 shadow-md' : 'border-transparent opacity-50'}`}
+              style={{ borderColor: (activeMemberId === 'ALL' && theme !== 'handdrawn') ? 'var(--brand-color)' : 'transparent' }}
+            >
+              <div
+                className="w-full h-full rounded-full flex items-center justify-center"
+                style={{
+                  backgroundColor: activeMemberId === 'ALL' ? 'var(--brand-color)' : '#F1F5F9',
+                  color: activeMemberId === 'ALL' ? 'var(--brand-text)' : '#64748B'
+                }}
+              >
+                <Users size={18} />
+              </div>
+            </div>
+            <span className={`text-[9px] font-black transition-colors ${activeMemberId === 'ALL' ? '' : 'text-slate-400'}`} style={{ color: activeMemberId === 'ALL' ? 'var(--brand-color)' : undefined }}>全部</span>
+          </button>
+
           {members.map(m => (
             <button
               key={m.id}
@@ -337,7 +357,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
                 className={`w-11 h-11 rounded-full border-2 p-0.5 transition-all ${activeMemberId === m.id ? 'scale-105 shadow-md' : 'border-transparent opacity-40 grayscale'}`}
                 style={{ borderColor: (activeMemberId === m.id && theme !== 'handdrawn') ? 'var(--brand-color)' : 'transparent' }}
               >
-                <img src={m.avatar} alt={m.name} className="w-full h-full rounded-full object-cover" />
+                <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full rounded-full object-cover" />
               </div>
               <span className={`text-[9px] font-black transition-colors ${activeMemberId === m.id ? '' : 'text-slate-400'}`} style={{ color: activeMemberId === m.id ? 'var(--brand-color)' : undefined }}>{m.name}</span>
             </button>
@@ -345,18 +365,22 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
         </div>
       </div>
 
-      <div className={`flex-1 min-h-0 backdrop-blur-sm p-6 flex flex-col ${
-        theme === 'handdrawn' || theme === 'scrapbook' ? 'bg-white border-2 border-[#4B3F35]/15 rounded-xl shadow-[4px_4px_0_0_rgba(75,63,53,0.05)]' : 
+      <div className={`flex-1 min-h-0 backdrop-blur-sm p-4 flex flex-col ${
+        theme === 'handdrawn' ? 'bg-white border-2 border-[#4B3F35]/15 rounded-xl shadow-[4px_4px_0_0_rgba(75,63,53,0.05)]' : 
         'bg-white/80 rounded-[32px] shadow-soft border border-slate-50'
       }`}>
-        <h3 className="text-base font-black text-slate-800 mb-4 shrink-0">{activeMember?.name} 的願望</h3>
+        <h3 className="text-base font-black text-slate-800 mb-3 shrink-0">
+          {activeMemberId === 'ALL' ? '全部旅伴的願望' : `${activeMember?.name || ''} 的願望`}
+        </h3>
         
         <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3 pb-10">
-          {filteredTodos.map(item => (
+          {filteredTodos.map(item => {
+            const owner = members.find(m => m.id === item.ownerId);
+            return (
             <div 
               key={item.id} 
-              className={`flex flex-col p-4 transition-all ${
-                theme === 'handdrawn' || theme === 'scrapbook' ? 'bg-white border border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.02)]' : 
+              className={`flex flex-col p-3.5 transition-all ${
+                theme === 'handdrawn' ? 'bg-white border border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.02)]' : 
                 'bg-white rounded-[24px] border border-slate-100 shadow-sm'
               } ${item.completed ? 'opacity-60' : ''}`}
             >
@@ -370,9 +394,27 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
                 </div>
                 
                 <div className="flex-1 min-w-0" onClick={() => !isReadOnly && toggleTodo(item.id, item.completed)}>
-                  <h4 className={`text-sm font-black break-all ${item.completed ? 'text-slate-400 line-through' : 'text-slate-800'} ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}>
-                    {item.text}
-                  </h4>
+                  <div className="flex items-center flex-wrap gap-1.5">
+                    <h4 className={`text-sm font-black break-all ${item.completed ? 'text-slate-400 line-through' : 'text-slate-800'} ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}>
+                      {item.text}
+                    </h4>
+                    {activeMemberId === 'ALL' && owner && (
+                      <span
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold shrink-0"
+                        style={{
+                          backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
+                          color: 'var(--brand-color)'
+                        }}
+                      >
+                        <img
+                          src={owner.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${owner.id}`}
+                          alt={owner.name}
+                          className="w-3 h-3 rounded-full object-cover"
+                        />
+                        {owner.name}
+                      </span>
+                    )}
+                  </div>
                   {item.location && (
                     <div className="flex items-center gap-1 mt-1 text-slate-400">
                       <MapPin size={10} />
@@ -394,18 +436,19 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
                   className="mt-3 rounded-2xl overflow-hidden aspect-video bg-slate-50 border border-slate-100 cursor-zoom-in"
                   onClick={(e) => { e.stopPropagation(); setZoomedImage(item.image!); }}
                 >
-                  <img src={item.image} alt={item.text} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  <img src={item.image} alt={item.text} loading="lazy" decoding="async" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
           {filteredTodos.length === 0 && (
             <div className="text-center py-10">
               <div className="w-20 h-20 bg-white rounded-[24px] flex items-center justify-center mx-auto mb-4 border border-slate-100 shadow-sm overflow-hidden">
-                {theme === 'handdrawn' || theme === 'scrapbook' ? (
-                  <img src="https://cdn.imgchest.com/files/a06c08a89a65.png" alt="Empty" className="w-16 h-16 object-contain" referrerPolicy="no-referrer" />
+                {theme === 'handdrawn' ? (
+                  <img src="https://cdn.imgchest.com/files/a06c08a89a65.png" alt="Empty" loading="lazy" decoding="async" className="w-16 h-16 object-contain" referrerPolicy="no-referrer" />
                 ) : theme === 'hipster' ? (
-                  <img src="https://cdn.imgchest.com/files/db41acb3c1ba.png" alt="Empty" className="w-16 h-16 object-contain" referrerPolicy="no-referrer" />
+                  <img src="https://cdn.imgchest.com/files/db41acb3c1ba.png" alt="Empty" loading="lazy" decoding="async" className="w-16 h-16 object-contain" referrerPolicy="no-referrer" />
                 ) : (
                   <ShoppingBasket size={32} className="text-slate-200" />
                 )}

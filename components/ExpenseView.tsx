@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Expense, Member, EventCategory, UserProfile } from '../types';
 import { CATEGORY_ICONS } from '../constants';
-import { Plus, Users, Calendar, X, ChevronRight, Trash2, Check, Landmark, ArrowRight, ExternalLink, Clock, ChevronDown, Tag, PieChart, CreditCard, ChevronLeft } from 'lucide-react';
+import { Plus, Users, Calendar, X, ChevronRight, Trash2, Check, Landmark, ArrowRight, ExternalLink, Clock, ChevronDown, Tag, PieChart, CreditCard, ChevronLeft, Loader2 } from 'lucide-react';
 import { db } from '../services/firebase';
 import { collection, query, onSnapshot, addDoc, updateDoc, deleteDoc, doc, orderBy, setDoc, getDoc } from 'firebase/firestore';
 import { PieChart as RePieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
@@ -34,15 +34,24 @@ const DEFAULT_RATES: Record<string, number> = {
 
 const CURRENCIES = Object.keys(DEFAULT_RATES);
 
-export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, currentUser, theme, isReadOnly, defaultCurrency = 'KRW' }) => {
+export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, currentUser, theme, isReadOnly, defaultCurrency = 'TWD' }) => {
   const [activeSubTab, setActiveSubTab] = useState<'list' | 'settle'>('list');
   const [expenses, setExpenses] = useState<Expense[]>([]);
   
   const [rates, setRates] = useState<Record<string, number>>({});
-  const [settingCurrency, setSettingCurrency] = useState<string>(defaultCurrency);
-  const [localRateStr, setLocalRateStr] = useState<string>(DEFAULT_RATES[defaultCurrency]?.toString() || '1');
+  const initialSettingCurrency = CURRENCIES.includes(defaultCurrency) ? defaultCurrency : 'JPY';
+  const [settingCurrency, setSettingCurrency] = useState<string>(initialSettingCurrency);
+  const [localRateStr, setLocalRateStr] = useState<string>(DEFAULT_RATES[initialSettingCurrency]?.toString() || '1');
+  const [isFetchingRate, setIsFetchingRate] = useState(false);
+  const [rateFeedback, setRateFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const currentSettingRate = rates[settingCurrency] || DEFAULT_RATES[settingCurrency] || 1;
+
+  useEffect(() => {
+    if (CURRENCIES.includes(defaultCurrency)) {
+      setSettingCurrency(defaultCurrency);
+    }
+  }, [defaultCurrency]);
 
   const [viewingMemberDetailsId, setViewingMemberDetailsId] = useState<string | null>(null);
 
@@ -111,6 +120,16 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
     });
   }, [currentSettingRate, settingCurrency]);
 
+  useEffect(() => {
+    setRateFeedback(null);
+  }, [settingCurrency]);
+
+  useEffect(() => {
+    if (!rateFeedback) return;
+    const timer = setTimeout(() => setRateFeedback(null), 4000);
+    return () => clearTimeout(timer);
+  }, [rateFeedback]);
+
   const handleRateChange = async (newVal: string) => {
     setLocalRateStr(newVal);
     const rate = parseFloat(newVal);
@@ -124,15 +143,40 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
     }
   };
 
+  const handleFetchLatestRate = async () => {
+    if (isReadOnly || isFetchingRate) return;
+    setIsFetchingRate(true);
+    setRateFeedback(null);
+    try {
+      const response = await fetch(`https://open.er-api.com/v6/latest/${encodeURIComponent(settingCurrency)}`);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      const twdRate = data?.rates?.TWD;
+      if (typeof twdRate !== 'number' || !Number.isFinite(twdRate) || twdRate <= 0) {
+        throw new Error('Invalid TWD rate in response');
+      }
+      const roundedStr = Number(twdRate.toFixed(4)).toString();
+      await handleRateChange(roundedStr);
+      setRateFeedback({ type: 'success', message: `已帶入最新 ${settingCurrency} 匯率（1 ${settingCurrency} ≈ ${roundedStr} TWD）` });
+    } catch (err) {
+      console.warn('Fetch latest exchange rate failed:', err);
+      setRateFeedback({ type: 'error', message: '暫時無法取得最新匯率，您仍可直接手動輸入' });
+    } finally {
+      setIsFetchingRate(false);
+    }
+  };
+
   const handleCustomSplitEdit = (memberId: string, value: string) => {
     const totalAmount = parseFloat(amountInput) || 0;
     const newSplits = { ...customSplits, [memberId]: value };
-    const newManuallyEdited = new Set(manuallyEditedIds);
+    const newManuallyEdited = new Set<string>(manuallyEditedIds);
     newManuallyEdited.add(memberId);
     setManuallyEditedIds(newManuallyEdited);
 
     let manualSum = 0;
-    newManuallyEdited.forEach(id => {
+    newManuallyEdited.forEach((id: string) => {
       manualSum += parseFloat(newSplits[id] || '0');
     });
 
@@ -476,15 +520,15 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-transparent">
-      <div className="px-6 pt-4 shrink-0 bg-transparent">
+      <div className="px-5 pt-4 shrink-0 bg-transparent">
         <div className={`p-1 flex shadow-sm ${
-          theme === 'handdrawn' || theme === 'scrapbook' ? 'bg-[#4B3F35]/5 rounded-none border border-[#4B3F35]/10' : 'bg-slate-100 rounded-xl'
+          theme === 'handdrawn' ? 'bg-[#4B3F35]/5 rounded-none border border-[#4B3F35]/10' : 'bg-slate-100 rounded-xl'
         }`}>
             <button 
               onClick={() => { setActiveSubTab('list'); setViewingMemberDetailsId(null); }} 
               className={`flex-1 py-1.5 text-xs font-bold transition-all ${
                 activeSubTab === 'list' 
-                  ? (theme === 'handdrawn' || theme === 'scrapbook' ? 'bg-white border border-[#4B3F35]/20 shadow-sm' : 'bg-white shadow-sm rounded-lg') 
+                  ? (theme === 'handdrawn' ? 'bg-white border border-[#4B3F35]/20 shadow-sm' : 'bg-white shadow-sm rounded-lg') 
                   : 'text-slate-400'
               }`}
               style={{ color: activeSubTab === 'list' ? 'var(--brand-color)' : undefined }}
@@ -495,7 +539,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
               onClick={() => { setActiveSubTab('settle'); setViewingMemberDetailsId(null); }} 
               className={`flex-1 py-1.5 text-xs font-bold transition-all ${
                 activeSubTab === 'settle' 
-                  ? (theme === 'handdrawn' || theme === 'scrapbook' ? 'bg-white border border-[#4B3F35]/20 shadow-sm' : 'bg-white shadow-sm rounded-lg') 
+                  ? (theme === 'handdrawn' ? 'bg-white border border-[#4B3F35]/20 shadow-sm' : 'bg-white shadow-sm rounded-lg') 
                   : 'text-slate-400'
               }`}
               style={{ color: activeSubTab === 'settle' ? 'var(--brand-color)' : undefined }}
@@ -513,27 +557,27 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: activeSubTab === 'list' ? 20 : -20 }}
             transition={{ type: "spring", stiffness: 300, damping: 30, opacity: { duration: 0.2 } }}
-            className="absolute inset-0 overflow-y-auto no-scrollbar px-6 pb-24 pt-4"
+            className="absolute inset-0 overflow-y-auto no-scrollbar px-5 pb-24 pt-4"
           >
             {activeSubTab === 'list' ? (
               <div className="space-y-6">
             <div className="flex justify-between items-end px-2 mb-2 relative">
-               {theme === 'scrapbook' && (
+               {theme === 'handdrawn' && (
                  <div className="absolute -top-4 left-1/2 -translate-x-1/2 w-24 h-6 washi-tape-grid bg-amber-100/40 border-x border-amber-200/10 rotate-[-1deg] z-0" />
                )}
                <div className="flex flex-col">
-                  <h3 className={`text-[10px] font-black uppercase tracking-[0.2em] relative z-10 ${theme === 'scrapbook' ? 'text-stone-300' : 'text-slate-300'}`}>TIMELINE</h3>
-                  <div className={`h-0.5 w-8 rounded-full mt-1 ${theme === 'scrapbook' ? 'bg-stone-200/50' : 'bg-slate-200/50'}`}></div>
+                  <h3 className={`text-[10px] font-black uppercase tracking-[0.2em] relative z-10 ${theme === 'handdrawn' ? 'text-stone-400' : 'text-slate-300'}`}>TIMELINE</h3>
+                  <div className={`h-0.5 w-8 rounded-full mt-1 ${theme === 'handdrawn' ? 'bg-stone-200/50' : 'bg-slate-200/50'}`}></div>
                </div>
                {!isReadOnly && (
                  <button 
                   onClick={openAddModal} 
                   className={`flex items-center justify-center shadow-active active:scale-90 transition-transform relative z-10 ${
-                    theme === 'handdrawn' || theme === 'scrapbook' ? 'w-10 h-10 rounded-xl' : 'p-2.5 rounded-xl text-white'
+                    theme === 'handdrawn' ? 'w-10 h-10 rounded-xl' : 'p-2.5 rounded-xl text-white'
                   }`} 
                   style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
                   >
-                  <Plus size={theme === 'handdrawn' || theme === 'scrapbook' ? 24 : 18} strokeWidth={3}/>
+                  <Plus size={theme === 'handdrawn' ? 24 : 18} strokeWidth={3}/>
                 </button>
                )}
             </div>
@@ -548,26 +592,24 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                       const splitMembers = members.filter(m => (exp.splitWithIds || []).includes(m.id));
                       return (
                           <div key={exp.id} onClick={() => openEditModal(exp)} className={`py-4 px-4 flex flex-col gap-3 cursor-pointer active:scale-[0.98] transition-all relative ${
-                            theme === 'handdrawn' || theme === 'scrapbook'
+                            theme === 'handdrawn'
                               ? 'bg-white border border-[#4B3F35]/15 shadow-sm rounded-xl rotate-[0.1deg]'
                               : 'bg-white rounded-2xl shadow-soft border border-slate-50'
                           }`}>
-                          {(theme === 'scrapbook' || theme === 'handdrawn') && (
+                          {theme === 'handdrawn' && (
                             <div className={`absolute -top-1.5 -left-1 w-12 h-4 washi-tape-grid rotate-[-3deg] z-10 ${
-                              theme === 'handdrawn' 
-                                ? ['bg-[#8B5E3C]/30', 'bg-sky-200/40', 'bg-amber-200/40', 'bg-pink-200/40'][idx % 4]
-                                : idx % 3 === 0 ? 'bg-sky-200/50' : idx % 3 === 1 ? 'bg-pink-200/50' : 'bg-amber-200/50'
+                              idx % 3 === 0 ? 'bg-sky-200/50' : idx % 3 === 1 ? 'bg-pink-200/50' : 'bg-amber-200/50'
                             }`} />
                           )}
                           <div className="flex justify-between items-start">
                               <div className="flex gap-3 min-w-0">
                                   <div className={`w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 ${
-                                    theme === 'scrapbook' ? 'bg-stone-50 border border-stone-100' : 'bg-slate-50 border border-slate-100 shadow-xs'
+                                    theme === 'handdrawn' ? 'bg-stone-50 border border-stone-100' : 'bg-slate-50 border border-slate-100 shadow-xs'
                                   }`}>{(allCategories as any)[exp.category] || '💸'}</div>
                                   <div className="pt-0.5 min-w-0">
-                                    <div className={`text-sm font-bold leading-tight mb-1 truncate ${theme === 'scrapbook' ? 'text-stone-700' : 'text-slate-800'}`}>{exp.description}</div>
+                                    <div className={`text-sm font-bold leading-tight mb-1 truncate ${theme === 'handdrawn' ? 'text-stone-700' : 'text-slate-800'}`}>{exp.description}</div>
                                     <div className="flex items-center gap-2">
-                                       <span className={`text-[10px] font-black tracking-tight ${theme === 'handdrawn' || theme === 'scrapbook' ? 'text-stone-400' : 'text-slate-400'}`}>By <span style={{ color: theme === 'handdrawn' || theme === 'scrapbook' ? 'var(--brand-color)' : 'var(--brand-color)' }}>{payerM?.name}</span></span>
+                                       <span className={`text-[10px] font-black tracking-tight ${theme === 'handdrawn' ? 'text-stone-400' : 'text-slate-400'}`}>By <span style={{ color: 'var(--brand-color)' }}>{payerM?.name}</span></span>
                                        {exp.customSplits && <span className="text-[8px] bg-amber-50 text-amber-500 px-1.5 py-0.5 rounded font-black border border-amber-100 uppercase tracking-tighter">Custom</span>}
                                     </div>
                                   </div>
@@ -576,8 +618,8 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                                   <div className="flex items-center justify-end gap-1 text-[9px] font-black text-slate-300 uppercase mb-1">
                                     <Clock size={9} /> {exp.time || '--:--'}
                                   </div>
-                                  <div className={`text-sm font-black tracking-tight leading-none mb-1 ${theme === 'scrapbook' ? 'text-stone-800' : 'text-slate-900'}`}>NT$ {currentTWD.toLocaleString()}</div>
-                                  <div className={`text-[10px] font-black uppercase tracking-tighter leading-none ${theme === 'scrapbook' ? 'text-stone-400' : ''}`} style={theme !== 'scrapbook' ? { color: 'var(--brand-color)' } : {}}>
+                                  <div className={`text-sm font-black tracking-tight leading-none mb-1 ${theme === 'handdrawn' ? 'text-stone-800' : 'text-slate-900'}`}>NT$ {currentTWD.toLocaleString()}</div>
+                                  <div className="text-[10px] font-black uppercase tracking-tighter leading-none" style={{ color: 'var(--brand-color)' }}>
                                     {exp.currency === 'TWD' ? `NT$ ${exp.amount.toLocaleString()}` : `${exp.currency} ${exp.amount?.toLocaleString()}`}
                                   </div>
                               </div>
@@ -590,7 +632,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                           <div className="flex items-center pt-2 border-t border-stone-50">
                               <div className="flex flex-wrap gap-1.5 flex-1">
                                   {splitMembers.map(sm => (
-                                      <img key={sm.id} src={sm.avatar} className="h-5 w-5 rounded-full ring-1 ring-white shadow-sm bg-white object-cover" alt={sm.name} />
+                                      <img key={sm.id} src={sm.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${sm.id}`} className="h-5 w-5 rounded-full ring-1 ring-white shadow-sm bg-white object-cover" alt={sm.name} />
                                   ))}
                               </div>
                               <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest pl-2 italic shrink-0">{(exp.splitWithIds || []).length} 參與者</span>
@@ -626,14 +668,49 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                    </a>
                 </div>
                 
-                    <div className="grid grid-cols-1 gap-3">
-                      <div className="flex items-center gap-2">
-                        <div className="text-slate-600 text-[10px] font-black leading-none uppercase shrink-0 w-16 text-right">1 {settingCurrency} ≈</div>
-                        <div className="flex-1 min-w-0 bg-white border border-sky-400/20 rounded-xl px-2 h-10 flex items-center shadow-sm">
-                            <input type="number" step="0.0001" value={localRateStr} onChange={(e) => !isReadOnly && handleRateChange(e.target.value)} disabled={isReadOnly} className="w-full text-center text-sm font-black bg-transparent outline-none disabled:opacity-50" style={{ color: 'var(--brand-color)' }} />
+                    <div className="grid grid-cols-1 gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <div className="text-slate-600 text-[10px] font-black leading-none uppercase shrink-0 whitespace-nowrap">1 {settingCurrency} ≈</div>
+                        <div className="flex-1 min-w-[68px] bg-white border border-sky-400/20 rounded-xl px-2 h-10 flex items-center shadow-sm">
+                            <input
+                              type="number"
+                              step="0.0001"
+                              value={localRateStr}
+                              onChange={(e) => {
+                                if (!isReadOnly) {
+                                  if (rateFeedback) setRateFeedback(null);
+                                  handleRateChange(e.target.value);
+                                }
+                              }}
+                              disabled={isReadOnly}
+                              className="w-full text-center text-sm font-black bg-transparent outline-none disabled:opacity-50"
+                              style={{ color: 'var(--brand-color)' }}
+                            />
                         </div>
-                        <div className="text-slate-600 text-[10px] font-black leading-none uppercase shrink-0 w-8">TWD</div>
+                        <div className="text-slate-600 text-[10px] font-black leading-none uppercase shrink-0">TWD</div>
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={handleFetchLatestRate}
+                            disabled={isFetchingRate}
+                            className="shrink-0 h-10 px-2.5 rounded-xl bg-white/90 hover:bg-white border border-sky-200/80 text-sky-600 text-[10px] font-bold flex items-center gap-1 shadow-xs active:scale-95 transition-all disabled:opacity-60 whitespace-nowrap"
+                          >
+                            {isFetchingRate ? (
+                              <>
+                                <Loader2 size={12} className="animate-spin" />
+                                <span>查詢中</span>
+                              </>
+                            ) : (
+                              <span>🔄 帶入最新匯率</span>
+                            )}
+                          </button>
+                        )}
                       </div>
+                      {rateFeedback && (
+                        <p className={`text-[10px] font-bold pl-1 ${rateFeedback.type === 'error' ? 'text-amber-600' : 'text-emerald-600'}`}>
+                          {rateFeedback.message}
+                        </p>
+                      )}
                     </div>
             </div>
 
@@ -710,7 +787,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                         return (
                           <div key={m.id} onClick={() => setViewingMemberDetailsId(m.id)} className="p-4 flex items-center justify-between cursor-pointer active:bg-slate-50 transition-colors">
                               <div className="flex items-center gap-3">
-                                  <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-slate-100 shadow-xs"><img src={m.avatar} alt={m.name} className="w-full h-full object-cover" /></div>
+                                  <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-slate-100 shadow-xs"><img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full object-cover" /></div>
                                   <div>
                                       <div className="text-sm font-bold text-slate-700">{m.name}</div>
                                       <div className="text-[9px] font-bold text-slate-300 uppercase tracking-widest">點擊查看支出詳情</div>
@@ -739,12 +816,12 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                             <div key={idx} className="p-4 pr-6 flex items-center justify-between bg-white">
                                 <div className="flex items-center gap-2 justify-start min-w-0">
                                     <div className="flex flex-col items-center gap-1 w-12 shrink-0">
-                                        <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-slate-100 shadow-sm"><img src={from?.avatar} alt={from?.name} className="w-full h-full object-cover" /></div>
+                                        <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-slate-100 shadow-sm"><img src={from?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${t.from}`} alt={from?.name} className="w-full h-full object-cover" /></div>
                                         <span className="text-[9px] font-black text-slate-400 tracking-tighter truncate w-full text-center">{from?.name}</span>
                                     </div>
                                     <div className="flex items-center px-1 shrink-0"><ArrowRight size={18} className="text-sky-200" strokeWidth={3} /></div>
                                     <div className="flex flex-col items-center gap-1 w-12 shrink-0">
-                                        <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-slate-100 shadow-sm"><img src={to?.avatar} alt={to?.name} className="w-full h-full object-cover" /></div>
+                                        <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-slate-100 shadow-sm"><img src={to?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${t.to}`} alt={to?.name} className="w-full h-full object-cover" /></div>
                                         <span className="text-[9px] font-black text-slate-400 tracking-tighter truncate w-full text-center">{to?.name}</span>
                                     </div>
                                 </div>
@@ -771,7 +848,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
             <div className="bg-white w-full max-w-[390px] rounded-t-[32px] p-6 shadow-2xl animate-in slide-in-from-bottom-10 overflow-hidden flex flex-col max-h-[85vh]">
                 <div className="flex justify-between items-center mb-6 shrink-0">
                     <div className="flex items-center gap-3">
-                        <img src={viewingMember.avatar} className="w-10 h-10 rounded-full border-2 border-sky-100 object-cover" alt={viewingMember.name} />
+                        <img src={viewingMember.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${viewingMember.id}`} className="w-10 h-10 rounded-full border-2 border-sky-100 object-cover" alt={viewingMember.name} />
                         <div>
                             <h2 className="text-lg font-bold text-slate-800">{viewingMember.name} 的支出詳情</h2>
                             <p className="text-[10px] font-black uppercase" style={{ color: 'var(--brand-color)' }}>總支出額: NT$ {Math.round(settlement.memberShare[viewingMember.id]).toLocaleString()}</p>
@@ -837,7 +914,9 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                     <div className="flex gap-3 items-end bg-slate-50 p-4 rounded-2xl border border-slate-100">
                         <div className="flex-1 min-w-0"><label className="text-[9px] font-bold text-slate-300 uppercase tracking-widest mb-1 block px-1">金額</label><input type="number" value={amountInput} onChange={(e) => setAmountInput(e.target.value)} className="w-full text-2xl font-bold text-slate-800 bg-transparent outline-none" placeholder="0" /></div>
                         <div className="flex bg-white rounded-xl p-1 shadow-xs border border-slate-100 shrink-0 gap-1">
-                             <button onClick={() => setInputCurrency(defaultCurrency)} className={`px-2 py-1 rounded-lg text-[9px] font-bold transition-all ${inputCurrency === defaultCurrency ? 'bg-sky-400 text-white' : 'text-slate-400'}`}>{defaultCurrency}</button>
+                             {defaultCurrency !== 'TWD' && (
+                               <button onClick={() => setInputCurrency(defaultCurrency)} className={`px-2 py-1 rounded-lg text-[9px] font-bold transition-all ${inputCurrency === defaultCurrency ? 'bg-sky-400 text-white' : 'text-slate-400'}`}>{defaultCurrency}</button>
+                             )}
                              <button onClick={() => setInputCurrency('TWD')} className={`px-2 py-1 rounded-lg text-[9px] font-bold transition-all ${inputCurrency === 'TWD' ? 'bg-sky-400 text-white' : 'text-slate-400'}`}>TWD</button>
                              <div className="relative">
                                 <select 
@@ -894,7 +973,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
 
                     <div>
                         <label className="text-[8px] font-black text-slate-300 uppercase tracking-widest mb-2 block ml-1">誰付錢？</label>
-                        <div className="grid grid-cols-5 gap-2">{members.map(m => (<button key={m.id} onClick={() => setPayer(m.id)} className={`flex flex-col items-center gap-1 transition-all ${payer === m.id ? 'scale-105' : 'opacity-40 grayscale'}`}><div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center p-0.5 ${payer === m.id ? 'border-sky-400 shadow-active' : 'border-white bg-white shadow-xs'}`}><img src={m.avatar} className="w-full h-full rounded-full object-cover" /></div><span className={`text-[8px] font-bold truncate w-full text-center ${payer === m.id ? 'text-sky-400' : 'text-slate-500'}`}>{m.name}</span></button>))}</div>
+                        <div className="grid grid-cols-5 gap-2">{members.map(m => (<button key={m.id} onClick={() => setPayer(m.id)} className={`flex flex-col items-center gap-1 transition-all ${payer === m.id ? 'scale-105' : 'opacity-40 grayscale'}`}><div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center p-0.5 ${payer === m.id ? 'border-sky-400 shadow-active' : 'border-white bg-white shadow-xs'}`}><img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} className="w-full h-full rounded-full object-cover" /></div><span className={`text-[8px] font-bold truncate w-full text-center ${payer === m.id ? 'text-sky-400' : 'text-slate-500'}`}>{m.name}</span></button>))}</div>
                         {members.length > 0 && !members.find(m => m.id === payer) && setPayer(members[0].id)}
                     </div>
 
@@ -915,7 +994,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                                             else setSelectedSplits([...selectedSplits, m.id]);
                                         }} className="flex items-center gap-2 flex-1 min-w-0">
                                             <div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center p-0.5 relative ${isSel ? 'border-sky-400 shadow-active' : 'border-white shadow-xs'}`}>
-                                                <img src={m.avatar} className="w-full h-full rounded-full object-cover" alt={m.name} />
+                                                <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} className="w-full h-full rounded-full object-cover" alt={m.name} />
                                                 {isSel && <div className="absolute inset-0 bg-sky-400/20 flex items-center justify-center rounded-full"><Check size={14} className="text-white drop-shadow-md" strokeWidth={4} /></div>}
                                             </div>
                                             <span className={`text-xs font-bold truncate ${isSel ? 'text-sky-500' : 'text-slate-500'}`}>{m.name}</span>

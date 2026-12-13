@@ -66,6 +66,28 @@ const App: React.FC = () => {
     }
   }, [joiningTripId, user, trips, loading]);
 
+  // Auto-open active ongoing trip once per session when landing on home without invite tripId
+  useEffect(() => {
+    if (loading || !user || trips.length === 0) return;
+    if (location.pathname !== '/') return;
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('tripId') || joiningTripId) return;
+    if (sessionStorage.getItem('auto_opened_active_trip')) return;
+
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    const activeTrip = trips.find(
+      (trip) => Boolean(trip.startDate && trip.endDate && trip.startDate <= today && today <= trip.endDate)
+    );
+
+    if (activeTrip) {
+      sessionStorage.setItem('auto_opened_active_trip', 'true');
+      navigate(`/trip/${activeTrip.id}`);
+    }
+  }, [loading, user, trips, location.pathname, location.search, joiningTripId, navigate]);
+
   const fetchPendingTripDetails = async () => {
     if (!joiningTripId || !user) {
       console.log("Fetch skipped: joiningTripId or user missing", { joiningTripId, user: !!user });
@@ -136,7 +158,14 @@ const App: React.FC = () => {
         // Fetch members to choose identity
         console.log("Step 4: Fetching members...");
         const membersSnap = await getDocs(collection(db, 'trips', finalTripId, 'members'));
-        const members = membersSnap.docs.map(d => ({ id: d.id, ...d.data() } as Member));
+        const members = membersSnap.docs.map(d => {
+          const data = d.data();
+          return {
+            id: d.id,
+            ...data,
+            avatar: data.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${d.id}`
+          } as Member;
+        });
         console.log("Members fetched:", members.length);
         setPendingMembers(members);
         setJoinStep('select');
@@ -255,7 +284,26 @@ const App: React.FC = () => {
     }
   };
 
+  const normalizeProfileTheme = (rawTheme?: string): UserProfile['profileTheme'] => {
+    if (rawTheme === 'scrapbook') return 'handdrawn';
+    const validThemes = new Set<string>([
+      'minimalist',
+      'hipster',
+      'handdrawn',
+      'midnight',
+      'sapphire',
+      'y2k',
+      'pop',
+      'film',
+    ]);
+    return rawTheme && validThemes.has(rawTheme)
+      ? (rawTheme as UserProfile['profileTheme'])
+      : 'minimalist';
+  };
+
   useEffect(() => {
+    const themeMode = normalizeProfileTheme(user?.profileTheme) || 'minimalist';
+
     if (user?.themeColor) {
       document.documentElement.style.setProperty('--brand-color', user.themeColor);
       // Calculate if text should be white or black based on theme color brightness
@@ -264,12 +312,24 @@ const App: React.FC = () => {
       const g = parseInt(hex.substring(2, 4), 16);
       const b = parseInt(hex.substring(4, 6), 16);
       document.documentElement.style.setProperty('--brand-color-rgb', `${r}, ${g}, ${b}`);
-      
-      // Calculate a very light background color based on the brand color
-      // We use 0.08 opacity to match the desired trip view tint
-      // But for handdrawn theme, we keep the original paper color
-      const isHanddrawn = user?.profileTheme === 'handdrawn' || user?.profileTheme === 'scrapbook';
-      const bgColor = isHanddrawn ? '#FCFBF7' : `rgba(${r}, ${g}, ${b}, 0.08)`;
+
+      // Only minimalist & hipster read --bg-color; dedicated themes own their CSS background
+      const bgColor =
+        themeMode === 'hipster'
+          ? `rgba(${r}, ${g}, ${b}, 0.05)`
+          : themeMode === 'midnight'
+          ? '#0F172A'
+          : themeMode === 'y2k'
+          ? '#ECEFF9'
+          : themeMode === 'pop'
+          ? '#FFFDF7'
+          : themeMode === 'film'
+          ? '#EAE5DC'
+          : themeMode === 'sapphire'
+          ? '#DCE8FF'
+          : themeMode === 'handdrawn'
+          ? '#FCFBF7'
+          : '#F7F7F5';
       document.documentElement.style.setProperty('--bg-color', bgColor);
 
       const brightness = (r * 299 + g * 587 + b * 114) / 1000;
@@ -278,14 +338,43 @@ const App: React.FC = () => {
     } else {
       document.documentElement.style.setProperty('--brand-color', '#3D74B6');
       document.documentElement.style.setProperty('--brand-color-rgb', '61, 116, 182');
-      // Use the same 0.08 opacity tint for the default theme
-      document.documentElement.style.setProperty('--bg-color', 'rgba(61, 116, 182, 0.08)');
+      const fallbackBg =
+        themeMode === 'hipster'
+          ? 'rgba(61, 116, 182, 0.05)'
+          : themeMode === 'midnight'
+          ? '#0F172A'
+          : themeMode === 'y2k'
+          ? '#ECEFF9'
+          : themeMode === 'pop'
+          ? '#FFFDF7'
+          : themeMode === 'film'
+          ? '#EAE5DC'
+          : themeMode === 'sapphire'
+          ? '#DCE8FF'
+          : themeMode === 'handdrawn'
+          ? '#FCFBF7'
+          : '#F7F7F5';
+      document.documentElement.style.setProperty('--bg-color', fallbackBg);
       document.documentElement.style.setProperty('--brand-text', '#FFFFFF');
     }
 
-    // Apply global theme class
-    const themeClass = user?.profileTheme === 'handdrawn' || user?.profileTheme === 'scrapbook' ? 'theme-handdrawn' : `theme-${user?.profileTheme || 'minimalist'}`;
-    document.body.classList.remove('theme-minimalist', 'theme-hipster', 'theme-handdrawn', 'theme-watercolor');
+    // Apply global theme class (deprecated themes are automatically mapped/cleaned)
+    const themeClass = `theme-${themeMode}`;
+    document.body.classList.remove(
+      'theme-minimalist',
+      'theme-hipster',
+      'theme-handdrawn',
+      'theme-scrapbook',
+      'theme-midnight',
+      'theme-matcha',
+      'theme-sapphire',
+      'theme-butter',
+      'theme-y2k',
+      'theme-pop',
+      'theme-film',
+      'theme-ticket',
+      'theme-watercolor'
+    );
     document.body.classList.add(themeClass);
   }, [user?.themeColor, user?.profileTheme]);
 
@@ -320,7 +409,11 @@ const App: React.FC = () => {
         unsubscribeProfile = onSnapshot(doc(db, 'users', firebaseUser.uid), (docSnap) => {
           if (docSnap.exists()) {
             console.log("Profile update received");
-            setUser(docSnap.data() as UserProfile);
+            const data = docSnap.data() as UserProfile & { profileTheme?: string };
+            setUser({
+              ...data,
+              profileTheme: normalizeProfileTheme(data.profileTheme),
+            });
           } else {
             console.log("Profile not found, creating default");
             const newProfile = {
@@ -561,7 +654,7 @@ const App: React.FC = () => {
                         onClick={() => handleJoinTripAs(m.id)}
                         className="w-full flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100 hover:border-sky-300 transition-all text-left"
                       >
-                        <img src={m.avatar} className="w-10 h-10 rounded-full object-cover" />
+                        <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} className="w-10 h-10 rounded-full object-cover" />
                         <span className="text-sm font-black text-slate-700">{m.name}</span>
                       </button>
                     ))}
@@ -584,20 +677,63 @@ const App: React.FC = () => {
 
       {/* Main Bottom Navigation (Only on main tabs) */}
       {!location.pathname.startsWith('/trip/') && (
-        <div className={`fixed bottom-0 left-0 right-0 max-w-md mx-auto z-[60] ${user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' ? 'px-0 bottom-0' : 'px-6 bottom-3'}`}>
+        <div className={`fixed bottom-0 left-0 right-0 max-w-md mx-auto z-[60] ${user.profileTheme === 'handdrawn' ? 'px-0 bottom-0' : 'px-6 bottom-3'}`}>
           <nav 
             className={`
-              ${user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' ? 
+              ${user.profileTheme === 'handdrawn' ? 
                 'bg-white/95 backdrop-blur-md rounded-none border-t-[1.5px] flex items-stretch p-1 relative overflow-visible border-[#4B3F35]/15 shadow-[0_-12px_40px_rgba(75,63,53,0.12)]' : 
+                user.profileTheme === 'midnight' ? 'backdrop-blur-xl rounded-[24px] border flex pb-1' :
+                user.profileTheme === 'y2k' ? 'rounded-[8px] border-[1.5px] flex pb-1' :
+                user.profileTheme === 'pop' ? 'rounded-[12px] border-[1.5px] flex pb-1' :
+                user.profileTheme === 'film' ? 'rounded-[12px] border flex pb-1' :
+                user.profileTheme === 'sapphire' ? 'backdrop-blur-xl rounded-[24px] border-[1.5px] flex pb-1' :
                 user.profileTheme === 'hipster' ? 'backdrop-blur-md border border-stone-100 shadow-sm rounded-2xl flex pb-1' :
-                user.profileTheme === 'watercolor' ? 'backdrop-blur-xl rounded-[32px] border border-sky-100/20 shadow-sm flex pb-1' :
                 'backdrop-blur-md rounded-[24px] shadow-nav border border-slate-100/50 flex pb-1'} 
               justify-between
             `}
             style={{ 
-              backgroundColor: user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' ? undefined : 'rgba(255, 255, 255, 0.95)',
-              borderColor: user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' ? undefined : 'rgba(var(--brand-color-rgb), 0.15)',
-              boxShadow: user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook' ? undefined : '0 8px 30px rgba(0,0,0,0.08)'
+              backgroundColor:
+                user.profileTheme === 'handdrawn'
+                  ? undefined
+                  : user.profileTheme === 'midnight'
+                  ? 'rgba(15, 23, 42, 0.9)'
+                  : user.profileTheme === 'y2k'
+                  ? '#F8FAFC'
+                  : user.profileTheme === 'pop'
+                  ? '#FFFFFF'
+                  : user.profileTheme === 'film'
+                  ? '#FBF8F3'
+                  : user.profileTheme === 'sapphire'
+                  ? 'rgba(255, 255, 255, 0.8)'
+                  : 'rgba(255, 255, 255, 0.95)',
+              borderColor:
+                user.profileTheme === 'handdrawn'
+                  ? undefined
+                  : user.profileTheme === 'midnight'
+                  ? 'rgba(148, 163, 184, 0.22)'
+                  : user.profileTheme === 'y2k'
+                  ? '#94A3B8'
+                  : user.profileTheme === 'pop'
+                  ? '#18181B'
+                  : user.profileTheme === 'film'
+                  ? '#23201E'
+                  : user.profileTheme === 'sapphire'
+                  ? 'rgba(37, 99, 235, 0.22)'
+                  : 'rgba(0, 0, 0, 0.06)',
+              boxShadow:
+                user.profileTheme === 'handdrawn'
+                  ? undefined
+                  : user.profileTheme === 'midnight'
+                  ? '0 10px 30px rgba(2, 6, 23, 0.55)'
+                  : user.profileTheme === 'y2k'
+                  ? '2.5px 2.5px 0 rgba(100, 116, 139, 0.26)'
+                  : user.profileTheme === 'pop'
+                  ? '3px 3px 0 #18181B'
+                  : user.profileTheme === 'film'
+                  ? '0 6px 20px rgba(35, 32, 30, 0.12)'
+                  : user.profileTheme === 'sapphire'
+                  ? '0 8px 28px rgba(29, 95, 214, 0.18)'
+                  : '0 8px 30px rgba(0,0,0,0.06)'
             }}
           >
             {/* Washi Tape Removed */}
@@ -610,7 +746,7 @@ const App: React.FC = () => {
               theme={user.profileTheme} 
             />
             
-            {(user.profileTheme === 'handdrawn' || user.profileTheme === 'scrapbook') ? (
+            {user.profileTheme === 'handdrawn' ? (
               <div className="relative flex-1 flex flex-col items-center justify-center pt-1.5 pb-2">
                 <button 
                   onClick={() => { navigate('/'); setIsCreateModalOpen(true); }}
@@ -655,7 +791,7 @@ interface NavButtonProps {
 }
 
 const NavButton: React.FC<NavButtonProps> = ({ active, onClick, icon: Icon, label, theme }) => {
-  const isHanddrawn = theme === 'handdrawn' || theme === 'scrapbook';
+  const isHanddrawn = theme === 'handdrawn';
   const isHipster = theme === 'hipster';
   const isWatercolor = theme === 'watercolor';
   

@@ -6,6 +6,7 @@ import { X, MapPin, Award, Calendar, Sparkles, Heart, Compass, Plane, Tent, Tick
 import { doc, getDoc, collection, query, where, getDocs, updateDoc, orderBy } from 'firebase/firestore';
 import { db, auth } from '../services/firebase';
 import Cropper from 'react-easy-crop';
+import { TripCoverImage } from './TripCoverImage';
 
 interface MemberProfileModalProps {
   memberId: string;
@@ -340,7 +341,6 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
         exit={{ opacity: 0, scale: 0.9, y: 30 }}
         className={`relative w-[94%] max-w-[460px] max-h-[90vh] overflow-y-auto no-scrollbar shadow-2xl ${
           theme === 'handdrawn' ? 'bg-[#FCF9F2] rounded-none border-2 border-[#4B3F35]' :
-          theme === 'scrapbook' ? 'bg-[#FDFBF7] rounded-[32px] border-4 border-white shadow-xl' :
           theme === 'hipster' ? 'bg-white rounded-none border border-stone-200' :
           'bg-white rounded-[40px]'
         }`}
@@ -534,14 +534,6 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                         </div>
                       </div>
                     </div>
-                  ) : theme === 'scrapbook' ? (
-                    <div className="px-6 py-2 bg-white/80 backdrop-blur-sm rounded-lg border border-stone-100 shadow-sm rotate-1 flex items-center gap-3">
-                      <div className="w-1 h-3 rounded-full bg-slate-200" />
-                      <p className="text-[12px] font-bold italic text-stone-500">
-                        {profile.motto}
-                      </p>
-                      <div className="w-1 h-3 rounded-full bg-slate-200" />
-                    </div>
                   ) : theme === 'hipster' ? (
                     <div className="flex flex-col items-center gap-1.5">
                       <div className="w-4 h-[1px] bg-stone-300" />
@@ -628,7 +620,12 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                     ) : (
                       <>
                         <div className="relative h-40 rounded-[32px] overflow-hidden mb-4 mt-4">
-                          <img src={selectedTripSummary.coverImage} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                          <TripCoverImage
+                            src={selectedTripSummary.coverImage}
+                            alt={selectedTripSummary.name || '旅程封面'}
+                            seed={selectedTripSummary.id || selectedTripSummary.name}
+                            className="w-full h-full object-cover"
+                          />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
                           <div className="absolute bottom-6 left-6 text-white">
                              <div className="text-[10px] font-black uppercase tracking-[0.2em] opacity-80 mb-1">{selectedTripSummary.city}</div>

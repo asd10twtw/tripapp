@@ -300,9 +300,9 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
         )}
       </AnimatePresence>
 
-      <div className="flex-1 min-h-0 flex flex-col px-6 pt-4 pb-6 overflow-y-auto no-scrollbar journal-container bg-transparent">
+      <div className="flex-1 min-h-0 flex flex-col px-5 pt-4 pb-6 overflow-y-auto no-scrollbar journal-container bg-transparent">
         <div className="flex items-center gap-2 mb-4">
-          {theme === 'handdrawn' || theme === 'scrapbook' ? (
+          {theme === 'handdrawn' ? (
             <div className="w-12 h-12 flex items-center justify-center shrink-0">
                <img 
                  src="https://cdn.imgchest.com/files/9a147accc93b.png" 
@@ -327,7 +327,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
                <PenTool size={20} />
             </div>
           )}
-          <h2 className={`text-xl font-black tracking-tight ${(theme === 'handdrawn' || theme === 'scrapbook') ? 'text-stone-700' : theme === 'hipster' ? 'text-stone-800 font-hipster uppercase tracking-widest' : 'text-slate-800'}`}>旅行日誌</h2>
+          <h2 className={`text-xl font-black tracking-tight ${theme === 'handdrawn' ? 'text-stone-700' : theme === 'hipster' ? 'text-stone-800 font-hipster uppercase tracking-widest' : 'text-slate-800'}`}>旅行日誌</h2>
         </div>
 
         <div className="mb-4">
@@ -343,7 +343,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
                   className={`w-11 h-11 rounded-full border-2 p-0.5 transition-all ${authorId === m.id ? 'scale-105 shadow-md' : 'border-transparent opacity-40 grayscale'}`}
                   style={{ borderColor: (authorId === m.id && theme !== 'handdrawn') ? 'var(--brand-color)' : 'transparent' }}
                 >
-                  <img src={m.avatar} alt={m.name} className="w-full h-full rounded-full object-cover" />
+                  <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full rounded-full object-cover" />
                 </div>
                 <span className={`text-[9px] font-black transition-colors ${authorId === m.id ? '' : 'text-slate-400'}`} style={{ color: authorId === m.id ? 'var(--brand-color)' : undefined }}>{m.name}</span>
               </button>
@@ -352,7 +352,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
         </div>
 
         <div className={`flex flex-col p-6 mb-8 shrink-0 ${isReadOnly ? 'hidden' : ''} ${
-          theme === 'handdrawn' || theme === 'scrapbook' ? 'bg-white border-2 border-[#4B3F35]/15 rounded-xl shadow-[4px_4px_0_0_rgba(75,63,53,0.05)]' : 
+          theme === 'handdrawn' ? 'bg-white border-2 border-[#4B3F35]/15 rounded-xl shadow-[4px_4px_0_0_rgba(75,63,53,0.05)]' : 
           'bg-white rounded-[32px] shadow-soft border border-slate-50'
         }`}>
           <h3 className="text-base font-black text-slate-800 mb-4 items-center flex justify-between">
@@ -434,12 +434,12 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
             
             return (
               <div key={entry.id} className={`${
-                theme === 'handdrawn' || theme === 'scrapbook' ? 'bg-white p-5 border border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.02)]' : 
+                theme === 'handdrawn' ? 'bg-white p-5 border border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.02)]' : 
                 'bg-white p-5 rounded-[24px] shadow-soft border border-slate-50'
               } transition-all`}>
                 <div className="flex items-center gap-2 mb-3">
                   <div className="w-8 h-8 rounded-full overflow-hidden border-2 border-slate-50">
-                    <img src={author?.avatar} alt={author?.name} className="w-full h-full object-cover" />
+                    <img src={author?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${entry.authorId}`} alt={author?.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                   </div>
                   <div className="flex-1">
                     <span className="text-xs font-black text-slate-800 block leading-tight">{author?.name}</span>
@@ -457,12 +457,12 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
                 <p className="text-xs font-bold text-slate-600 leading-relaxed whitespace-pre-wrap pl-1 mb-3">
                   {entry.content}
                 </p>
-                {entry.photos && entry.photos.length > 0 && (
+                {entry.photos && entry.photos.length > 0 && entry.photos[0] && (
                   <div 
                     className="rounded-2xl overflow-hidden aspect-video bg-slate-50 border border-slate-100 cursor-zoom-in"
                     onClick={() => setZoomedImage(entry.photos![0])}
                   >
-                    <img src={entry.photos[0]} alt="Journal" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                    <img src={entry.photos[0]} alt="Journal" loading="lazy" decoding="async" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                   </div>
                 )}
               </div>
@@ -472,10 +472,10 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
           {entries.length === 0 && (
             <div className="text-center py-20">
               <div className="w-24 h-24 bg-white rounded-[32px] flex items-center justify-center mx-auto mb-4 border border-slate-100 shadow-sm overflow-hidden">
-                {theme === 'handdrawn' || theme === 'scrapbook' ? (
-                  <img src="https://cdn.imgchest.com/files/9a147accc93b.png" alt="Empty" className="w-20 h-20 object-contain" referrerPolicy="no-referrer" />
+                {theme === 'handdrawn' ? (
+                  <img src="https://cdn.imgchest.com/files/9a147accc93b.png" alt="Empty" loading="lazy" decoding="async" className="w-20 h-20 object-contain" referrerPolicy="no-referrer" />
                 ) : theme === 'hipster' ? (
-                  <img src="https://cdn.imgchest.com/files/44830eabb5ed.png" alt="Empty" className="w-20 h-20 object-contain" referrerPolicy="no-referrer" />
+                  <img src="https://cdn.imgchest.com/files/44830eabb5ed.png" alt="Empty" loading="lazy" decoding="async" className="w-20 h-20 object-contain" referrerPolicy="no-referrer" />
                 ) : (
                   <div className="w-12 h-12 bg-slate-200/50 rounded-2xl"></div>
                 )}

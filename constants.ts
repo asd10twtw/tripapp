@@ -16,12 +16,12 @@ export const MEMBERS: Member[] = [
 ];
 
 export const CATEGORY_COLORS: Record<string, string> = {
-  [EventCategory.SIGHTSEEING]: 'bg-sky-50 text-sky-400 border-sky-100',
-  [EventCategory.FOOD]: 'bg-rose-50 text-rose-400 border-rose-100',
-  [EventCategory.TRANSPORT]: 'bg-slate-50 text-slate-400 border-slate-100',
-  [EventCategory.STAY]: 'bg-indigo-50 text-indigo-400 border-indigo-100',
-  [EventCategory.SHOPPING]: 'bg-amber-50 text-amber-400 border-amber-100',
-  [EventCategory.STAR]: 'bg-purple-50 text-purple-400 border-purple-100',
+  [EventCategory.SIGHTSEEING]: 'bg-sky-50 text-sky-600 border-sky-200/70',
+  [EventCategory.FOOD]: 'bg-rose-50 text-rose-600 border-rose-200/70',
+  [EventCategory.TRANSPORT]: 'bg-slate-100 text-slate-600 border-slate-200',
+  [EventCategory.STAY]: 'bg-indigo-50 text-indigo-600 border-indigo-200/70',
+  [EventCategory.SHOPPING]: 'bg-amber-50 text-amber-700 border-amber-200/70',
+  [EventCategory.STAR]: 'bg-purple-50 text-purple-600 border-purple-200/70',
 };
 
 export const CATEGORY_ICONS: Record<string, string> = {
