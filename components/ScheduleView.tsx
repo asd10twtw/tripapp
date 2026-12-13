@@ -166,6 +166,7 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
   const [isNotesExpanded, setIsNotesExpanded] = useState(false);
   const [isNotesOverflowing, setIsNotesOverflowing] = useState(false);
   const notesRef = useRef<HTMLParagraphElement | null>(null);
+  const isLongNote = Boolean(event.notes && (event.notes.trim().length > 24 || event.notes.includes('\n')));
 
   useEffect(() => {
     setIsNotesExpanded(false);
@@ -318,21 +319,21 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
               <div className="mt-1.5">
                 <p
                   ref={notesRef}
-                  className={`text-xs font-medium whitespace-pre-line leading-relaxed break-words ${!isNotesExpanded ? 'line-clamp-3' : ''} ${theme === 'hipster' ? 'text-stone-500 font-hipster' : 'text-slate-400'}`}
+                  className={`text-xs font-medium whitespace-pre-line leading-relaxed break-words ${!isNotesExpanded ? 'line-clamp-1' : ''} ${theme === 'hipster' ? 'text-stone-500 font-hipster' : 'text-slate-400'}`}
                 >
                   {event.notes}
                 </p>
-                {(isNotesOverflowing || isNotesExpanded) && (
+                {(isLongNote || isNotesOverflowing || isNotesExpanded) && (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       setIsNotesExpanded(prev => !prev);
                     }}
-                    className="mt-1.5 text-[11px] font-bold hover:opacity-80 transition-opacity inline-flex items-center gap-0.5"
+                    className="mt-1 text-[11px] font-bold hover:opacity-80 transition-opacity inline-flex items-center gap-0.5"
                     style={{ color: theme === 'hipster' ? '#78716c' : 'var(--brand-color)' }}
                   >
-                    {isNotesExpanded ? '收合備註 ▴' : '展開完整備註 ▾'}
+                    {isNotesExpanded ? '收合 ▴' : '展開備註 ▾'}
                   </button>
                 )}
               </div>
