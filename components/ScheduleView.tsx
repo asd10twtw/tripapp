@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { ScheduleEvent, EventCategory, PreTripTask, Member } from '../types';
 import { CATEGORY_COLORS, CATEGORY_ICONS } from '../constants';
-import { MapPin, Info, Plus, X, Check, Trash2, Plane, ChevronDown, Clock, Settings, Map as MapIcon, Loader2, Search, GripVertical, Navigation, ChevronRight, Pencil } from 'lucide-react';
+import { MapPin, Info, Plus, X, Check, Trash2, Plane, ChevronDown, Clock, Settings, Map as MapIcon, Loader2, Search, GripVertical, Navigation, ChevronRight, Pencil, Sparkles } from 'lucide-react';
 import { db } from '../services/firebase';
 import { collection, query, onSnapshot, addDoc, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, orderBy, getDoc, setDoc } from 'firebase/firestore';
 import { motion, AnimatePresence, Reorder, useDragControls } from 'motion/react';
@@ -283,19 +283,6 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
             <div className="flex items-center justify-between gap-2">
               <h3 className={`text-[14px] font-bold leading-snug tracking-normal min-w-0 flex-1 ${theme === 'hipster' ? 'text-stone-700 font-hipster' : 'text-slate-800'}`}>
                 {event.location}
-                {event.coordinates && (
-                  <button 
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onMapView();
-                    }}
-                    className="inline-flex align-middle ml-1 p-1 text-sky-500 hover:bg-sky-50 rounded-md transition-colors"
-                    title="在行程導覽圖上查看"
-                  >
-                    <MapPin size={12} />
-                  </button>
-                )}
               </h3>
               <a
                 href={getGoogleMapsUrl(event, tripCity)}
@@ -1352,12 +1339,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
               const activeDayMeta = dates.find(d => d.val === selectedDate);
               if (!activeDayMeta || activeDayMeta.val === 'PRE_TRIP' || activeDayMeta.val === 'ALL') return null;
               const currentDayTheme = (dayThemes[selectedDate] || '').trim();
-              const dayHeaderLabel = `Day ${activeDayMeta.display} · ${activeDayMeta.date}${activeDayMeta.weekday ? ` ${activeDayMeta.weekday}` : ''}`;
 
               return (
                 <div className="mb-2.5 flex items-center gap-2">
                   <div
-                    className={`flex-1 min-w-0 px-3 py-2 flex items-center justify-between gap-2 transition-all ${
+                    className={`flex-1 min-w-0 px-3 py-2 flex items-center gap-2 transition-all ${
                       theme === 'handdrawn'
                         ? 'bg-white border-[1.5px] border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.04)]'
                         : theme === 'hipster'
@@ -1365,17 +1351,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                         : 'bg-white rounded-2xl border border-slate-100 shadow-xs'
                     }`}
                   >
-                    <span
-                      className={`text-[10px] font-black shrink-0 px-2 py-0.5 rounded-lg whitespace-nowrap ${
-                        theme === 'film' ? 'font-mono tracking-wider' : ''
-                      }`}
-                      style={{
-                        backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
-                        color: 'var(--brand-color)',
-                      }}
-                    >
-                      {dayHeaderLabel}
-                    </span>
+                    <Sparkles
+                      size={13}
+                      className="shrink-0"
+                      style={{ color: theme === 'hipster' ? '#78716c' : 'var(--brand-color)' }}
+                    />
 
                     {isEditingDayTheme ? (
                       <form
@@ -1424,7 +1404,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                         disabled={isReadOnly}
                         className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 text-left group ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
                       >
-                        <span className={`text-xs font-bold truncate ${theme === 'hipster' ? 'text-stone-700 font-hipster' : 'text-slate-700'}`}>
+                        <span className={`text-xs font-bold leading-snug break-words ${theme === 'hipster' ? 'text-stone-700 font-hipster' : 'text-slate-700'}`}>
                           {currentDayTheme}
                         </span>
                         {!isReadOnly && (
@@ -1435,7 +1415,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                       <button
                         type="button"
                         onClick={startEditingDayTheme}
-                        className="flex-1 min-w-0 flex items-center justify-end gap-1 text-[11px] font-bold text-slate-400 hover:text-slate-600 transition-colors cursor-pointer truncate"
+                        className="flex-1 min-w-0 flex items-center justify-start gap-1 text-[11px] font-bold text-slate-400 hover:text-slate-600 transition-colors cursor-pointer truncate"
                       >
                         <span className="truncate">+ 今日主題</span>
                       </button>
