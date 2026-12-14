@@ -9,6 +9,7 @@
   --font-qingsong: "Ma Shan Zheng", cursive;
   --font-hipster: "Noto Serif TC", serif;
   --font-handdrawn: 'Nunito', 'Huninn', 'Noto Sans TC', sans-serif;
+  --font-notebook: 'Huninn', 'Nunito', sans-serif;
 
   --color-paper: #FFFFFF;
   --color-sky-400: var(--brand-color);
@@ -445,16 +446,13 @@ body.theme-y2k {
 }
 
 /* =====================================================
-   10. Pop Theme (韓系潮牌貼紙 — Soft Neo-Brutalism)
+   10. Pop Theme (📖 日系繪本 — 和紙墨線平塗)
    ===================================================== */
 body.theme-pop {
-  background-color: #FFFDF7;
-  background-image:
-    radial-gradient(rgba(24, 24, 27, 0.05) 1px, transparent 1px);
-  background-size: 22px 22px;
-  background-attachment: fixed;
-  font-family: 'Nunito', 'Inter', 'Noto Sans TC', sans-serif;
-  color: #18181B;
+  background-color: #FFFCF6;
+  background-image: none;
+  font-family: 'Huninn', 'Nunito', 'Noto Sans TC', sans-serif;
+  color: #3E3A39;
 }
 
 .theme-pop .text-slate-900,
@@ -462,12 +460,12 @@ body.theme-pop {
 .theme-pop .text-slate-700,
 .theme-pop .text-stone-800,
 .theme-pop .text-stone-700 {
-  color: #18181B !important;
+  color: #3E3A39 !important;
 }
 
 .theme-pop .text-slate-500,
 .theme-pop .text-slate-400 {
-  color: #52525B !important;
+  color: #7A736D !important;
 }
 
 .theme-pop .bg-white {
@@ -480,50 +478,46 @@ body.theme-pop {
 .theme-pop .bg-white.rounded-\[24px\],
 .theme-pop .bg-white.rounded-\[32px\],
 .theme-pop .bg-white.rounded-\[40px\] {
-  border-radius: 12px !important;
-  border: 1.5px solid #18181B !important;
-  box-shadow: 3px 3px 0 #18181B !important;
+  border-radius: 22px !important;
+  border: 2.5px solid #3E3A39 !important;
+  box-shadow: none !important;
 }
 
-.theme-pop .bg-slate-50 {
-  background-color: #FEF9E7 !important;
-  border-color: #18181B !important;
-}
-
-/* Punchy Korean select-shop sticker color-blocking */
+/* Soft Japanese picture-book pastel flat color blocks */
 .theme-pop .bg-sky-50,
 .theme-pop .bg-sky-50\/80 {
-  background-color: #38BDF8 !important;
-  border-color: #18181B !important;
-  color: #18181B !important;
+  background-color: #DCEFF7 !important;
+  border: 1.5px solid #3E3A39 !important;
+  color: #3E3A39 !important;
 }
 .theme-pop .bg-rose-50,
 .theme-pop .bg-orange-50 {
-  background-color: #FF6B4A !important;
-  border-color: #18181B !important;
-  color: #FFFFFF !important;
+  background-color: #FADBD4 !important;
+  border: 1.5px solid #3E3A39 !important;
+  color: #3E3A39 !important;
 }
 .theme-pop .bg-amber-50 {
-  background-color: #FACC15 !important;
-  border-color: #18181B !important;
-  color: #18181B !important;
+  background-color: #FCEBC0 !important;
+  border: 1.5px solid #3E3A39 !important;
+  color: #3E3A39 !important;
 }
 .theme-pop .bg-emerald-50,
 .theme-pop .bg-indigo-50 {
-  background-color: #34D399 !important;
-  border-color: #18181B !important;
-  color: #18181B !important;
+  background-color: #DFEFD5 !important;
+  border: 1.5px solid #3E3A39 !important;
+  color: #3E3A39 !important;
 }
 .theme-pop .bg-pink-50,
 .theme-pop .bg-purple-50 {
-  background-color: #F472B6 !important;
-  border-color: #18181B !important;
-  color: #18181B !important;
+  background-color: #F7DDE5 !important;
+  border: 1.5px solid #3E3A39 !important;
+  color: #3E3A39 !important;
 }
+.theme-pop .bg-slate-50,
 .theme-pop .bg-slate-100 {
-  background-color: #E0E7FF !important;
-  border-color: #18181B !important;
-  color: #18181B !important;
+  background-color: #F6F1E7 !important;
+  border: 1.5px solid #3E3A39 !important;
+  color: #3E3A39 !important;
 }
 
 /* =====================================================
@@ -589,6 +583,73 @@ body.theme-film {
   color: var(--brand-color) !important;
 }
 
+/* =====================================================
+   12. Notebook Theme (📔 方格手帳 — 可愛紙膠帶方格手帳風)
+   ===================================================== */
+body.theme-notebook {
+  background-color: #FAF7EE !important;
+  background-image:
+    linear-gradient(to right, rgba(176, 162, 138, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(176, 162, 138, 0.22) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-attachment: fixed;
+  font-family: 'Huninn', 'Nunito', sans-serif;
+  color: #4A3B32;
+}
+
+.theme-notebook .text-slate-900,
+.theme-notebook .text-slate-800,
+.theme-notebook .text-slate-700,
+.theme-notebook .text-stone-800,
+.theme-notebook .text-stone-700 {
+  color: #4A3B32 !important;
+}
+
+.theme-notebook .text-slate-500,
+.theme-notebook .text-slate-400,
+.theme-notebook .text-stone-500,
+.theme-notebook .text-stone-400 {
+  color: #8B7768 !important;
+}
+
+.theme-notebook .bg-white.rounded-2xl,
+.theme-notebook .bg-white.rounded-3xl,
+.theme-notebook .bg-white.rounded-\[24px\],
+.theme-notebook .bg-white.rounded-\[32px\],
+.theme-notebook .bg-white.rounded-\[40px\],
+.theme-notebook .bg-white\/80.rounded-\[32px\] {
+  background-color: #FFFFFF !important;
+  border-radius: 16px !important;
+  border: 2px solid #4A3B32 !important;
+  box-shadow: 3px 3px 0px #4A3B32 !important;
+}
+
+.theme-notebook .bg-slate-50 {
+  background-color: #FAF7EE !important;
+  border-color: rgba(74, 59, 50, 0.22) !important;
+}
+
+.notebook-washi-tape {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.42) 0px,
+    rgba(255, 255, 255, 0.42) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+  border: 1px solid rgba(74, 59, 50, 0.16);
+  box-shadow: 0 1px 2px rgba(74, 59, 50, 0.08);
+  backdrop-filter: blur(0.5px);
+}
+
+.notebook-grid-bg {
+  background-color: #FAF7EE;
+  background-image:
+    linear-gradient(to right, rgba(176, 162, 138, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(176, 162, 138, 0.22) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
 /* Washi Tape Pattern */
 .washi-tape-grid {
   background-image:
@@ -608,6 +669,21 @@ body.theme-film {
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes gentle-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
+}
+
+.animate-gentle-float {
+  animation: gentle-float 3.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-float {
+    animation: none;
+  }
 }
 
 main {

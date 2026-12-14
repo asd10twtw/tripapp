@@ -36,6 +36,30 @@ const DEFAULT_RATES: Record<string, number> = {
 
 const CURRENCIES = Object.keys(DEFAULT_RATES);
 
+const CURRENCY_META: Record<string, { symbol: string; shortLabel: string; spaceAfterSymbol?: boolean }> = {
+  TWD: { symbol: 'NT$', shortLabel: 'NT$' },
+  MYR: { symbol: 'RM', shortLabel: 'RM 馬幣', spaceAfterSymbol: true },
+  KRW: { symbol: '₩', shortLabel: '₩ 韓元' },
+  JPY: { symbol: '¥', shortLabel: '¥ 日圓' },
+  USD: { symbol: '$', shortLabel: '$ 美元' },
+  EUR: { symbol: '€', shortLabel: '€ 歐元' },
+  THB: { symbol: '฿', shortLabel: '฿ 泰銖' },
+  VND: { symbol: '₫', shortLabel: '₫ 越南盾' },
+  HKD: { symbol: 'HK$', shortLabel: 'HK$ 港幣' },
+  GBP: { symbol: '£', shortLabel: '£ 英鎊' },
+  AUD: { symbol: 'A$', shortLabel: 'A$ 澳幣' },
+  SGD: { symbol: 'S$', shortLabel: 'S$ 新幣' },
+  CNY: { symbol: '¥', shortLabel: '¥ 人民幣' },
+};
+
+const formatCurrencyAmount = (currency: string, amount: number): string => {
+  const num = Number.isFinite(amount) ? amount : 0;
+  const formatted = num.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const meta = CURRENCY_META[currency];
+  if (!meta) return `${currency} ${formatted}`;
+  return meta.spaceAfterSymbol ? `${meta.symbol} ${formatted}` : `${meta.symbol}${formatted}`;
+};
+
 export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, currentUser, theme, isReadOnly, defaultCurrency = 'TWD', autoOpenAdd = false, onAutoOpenHandled }) => {
   const [activeSubTab, setActiveSubTab] = useState<'list' | 'settle'>('list');
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -249,20 +273,26 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
       const fetched = snapshot.docs.map(doc => {
         const data = doc.data() as any;
         
-        // Handle legacy data structure
+        // Handle legacy data structure: prioritize data.currency
         if (data.amount === undefined) {
-          if (data.amountKRW !== undefined) {
+          if (data.currency === 'TWD') {
+            data.amount = data.amountTWD ?? 0;
+          } else if (data.currency === 'JPY') {
+            data.amount = data.amountJPY ?? data.amountTWD ?? 0;
+          } else if (data.currency === 'KRW') {
+            data.amount = data.amountKRW ?? data.amountTWD ?? 0;
+          } else if (data.amountKRW !== undefined) {
             data.amount = data.amountKRW;
-            data.currency = data.currency || 'KRW';
+            data.currency = 'KRW';
           } else if (data.amountJPY !== undefined) {
             data.amount = data.amountJPY;
-            data.currency = data.currency || 'JPY';
+            data.currency = 'JPY';
           } else {
-            data.amount = data.amountTWD || 0;
-            data.currency = data.currency || 'TWD';
+            data.amount = data.amountTWD ?? 0;
+            data.currency = 'TWD';
           }
         }
-        if (!data.currency) data.currency = 'KRW'; // Fallback
+        if (!data.currency) data.currency = 'TWD';
 
         // Dynamic Legacy ID Mapping
         members.forEach(m => {
@@ -406,11 +436,10 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
         }
         
         if (exp.customSplits && Object.keys(exp.customSplits).length > 0) {
+          const ratio = exp.amount > 0 ? (exp.amountTWD / exp.amount) : 1;
           (Object.entries(exp.customSplits) as [string, number][]).forEach(([id, amt]) => {
             if (memberShare[id] !== undefined) {
-              let shareTWD = 0;
-              if (exp.currency === 'TWD') shareTWD = amt;
-              else shareTWD = amt * (exp.amountTWD / (exp.amount || 1)); // Use implied rate from the record
+              const shareTWD = amt * ratio;
               memberShare[id] += shareTWD;
             }
           });
@@ -458,8 +487,8 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
         
         if (exp.customSplits && exp.customSplits[currentUser.uid] !== undefined) {
           const myRawShare = exp.customSplits[currentUser.uid];
-          if (exp.currency === 'TWD') myShare = myRawShare;
-          else myShare = myRawShare * (exp.amountTWD / (exp.amount || 1));
+          const ratio = exp.amount > 0 ? (exp.amountTWD / exp.amount) : 1;
+          myShare = myRawShare * ratio;
         } else {
           myShare = splitIds.length > 0 ? currentTWD / splitIds.length : 0;
         }
@@ -540,16 +569,28 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-transparent">
       <div className="px-5 pt-4 shrink-0 bg-transparent">
         <div className={`p-1 flex shadow-sm ${
-          theme === 'handdrawn' ? 'bg-[#4B3F35]/5 rounded-none border border-[#4B3F35]/10' : 'bg-slate-100 rounded-xl'
+          theme === 'handdrawn'
+            ? 'bg-[#4B3F35]/5 rounded-none border border-[#4B3F35]/10'
+            : theme === 'notebook'
+            ? 'bg-[#FAF7EE] rounded-2xl border-2 border-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]'
+            : 'bg-slate-100 rounded-xl'
         }`}>
             <button 
               onClick={() => { setActiveSubTab('list'); setViewingMemberDetailsId(null); }} 
               className={`flex-1 py-1.5 text-xs font-bold transition-all ${
                 activeSubTab === 'list' 
-                  ? (theme === 'handdrawn' ? 'bg-white border border-[#4B3F35]/20 shadow-sm' : 'bg-white shadow-sm rounded-lg') 
-                  : 'text-slate-400'
+                  ? (theme === 'handdrawn'
+                      ? 'bg-white border border-[#4B3F35]/20 shadow-sm'
+                      : theme === 'notebook'
+                      ? 'rounded-xl border-2 border-[#4A3B32] text-[#4A3B32] shadow-[1.5px_1.5px_0px_#4A3B32]'
+                      : 'bg-white shadow-sm rounded-lg') 
+                  : (theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400')
               }`}
-              style={{ color: activeSubTab === 'list' ? 'var(--brand-color)' : undefined }}
+              style={
+                theme === 'notebook'
+                  ? (activeSubTab === 'list' ? { backgroundColor: 'var(--brand-color)', color: '#4A3B32' } : undefined)
+                  : { color: activeSubTab === 'list' ? 'var(--brand-color)' : undefined }
+              }
             >
               支出明細
             </button>
@@ -557,10 +598,18 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
               onClick={() => { setActiveSubTab('settle'); setViewingMemberDetailsId(null); }} 
               className={`flex-1 py-1.5 text-xs font-bold transition-all ${
                 activeSubTab === 'settle' 
-                  ? (theme === 'handdrawn' ? 'bg-white border border-[#4B3F35]/20 shadow-sm' : 'bg-white shadow-sm rounded-lg') 
-                  : 'text-slate-400'
+                  ? (theme === 'handdrawn'
+                      ? 'bg-white border border-[#4B3F35]/20 shadow-sm'
+                      : theme === 'notebook'
+                      ? 'rounded-xl border-2 border-[#4A3B32] text-[#4A3B32] shadow-[1.5px_1.5px_0px_#4A3B32]'
+                      : 'bg-white shadow-sm rounded-lg') 
+                  : (theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400')
               }`}
-              style={{ color: activeSubTab === 'settle' ? 'var(--brand-color)' : undefined }}
+              style={
+                theme === 'notebook'
+                  ? (activeSubTab === 'settle' ? { backgroundColor: 'var(--brand-color)', color: '#4A3B32' } : undefined)
+                  : { color: activeSubTab === 'settle' ? 'var(--brand-color)' : undefined }
+              }
             >
               結算 & 統計
             </button>
@@ -584,16 +633,24 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                  <div className="absolute -top-4 left-1/2 -translate-x-1/2 w-24 h-6 washi-tape-grid bg-amber-100/40 border-x border-amber-200/10 rotate-[-1deg] z-0" />
                )}
                <div className="flex flex-col">
-                  <h3 className={`text-[10px] font-black uppercase tracking-[0.2em] relative z-10 ${theme === 'handdrawn' ? 'text-stone-400' : 'text-slate-300'}`}>TIMELINE</h3>
-                  <div className={`h-0.5 w-8 rounded-full mt-1 ${theme === 'handdrawn' ? 'bg-stone-200/50' : 'bg-slate-200/50'}`}></div>
+                  <h3 className={`text-[10px] font-black uppercase tracking-[0.2em] relative z-10 ${
+                    theme === 'handdrawn' ? 'text-stone-400' : theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-300'
+                  }`}>TIMELINE</h3>
+                  <div className={`h-0.5 w-8 rounded-full mt-1 ${
+                    theme === 'handdrawn' ? 'bg-stone-200/50' : theme === 'notebook' ? 'bg-[#4A3B32]/30' : 'bg-slate-200/50'
+                  }`}></div>
                </div>
                {!isReadOnly && (
                  <button 
                   onClick={openAddModal} 
-                  className={`flex items-center justify-center shadow-active active:scale-90 transition-transform relative z-10 ${
-                    theme === 'handdrawn' ? 'w-10 h-10 rounded-xl' : 'p-2.5 rounded-xl text-white'
+                  className={`flex items-center justify-center active:scale-90 transition-transform relative z-10 ${
+                    theme === 'handdrawn'
+                      ? 'w-10 h-10 rounded-xl shadow-active'
+                      : theme === 'notebook'
+                      ? 'w-10 h-10 rounded-xl border-2 border-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]'
+                      : 'p-2.5 rounded-xl text-white shadow-active'
                   }`} 
-                  style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
+                  style={{ backgroundColor: 'var(--brand-color)', color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-text)' }}
                   >
                   <Plus size={theme === 'handdrawn' ? 24 : 18} strokeWidth={3}/>
                 </button>
@@ -601,17 +658,30 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
             </div>
             {sortedDates.map(date => (
                 <div key={date} className="space-y-3">
-                    <div className="text-xs font-black flex items-center gap-1.5 mb-1 px-1 uppercase tracking-tighter" style={{ color: 'var(--brand-color)' }}><Calendar size={12}/> {date}</div>
-                    <div className="space-y-3">
+                    <div
+                      className={`text-xs font-black flex items-center gap-1.5 mb-1 px-1 uppercase tracking-tighter ${
+                        theme === 'notebook' ? 'text-[#4A3B32] font-notebook' : ''
+                      }`}
+                      style={{ color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }}
+                    ><Calendar size={12}/> {date}</div>
+                    <div className={theme === 'notebook' ? 'space-y-4' : 'space-y-3'}>
                     {expensesByDate[date].map((exp, idx) => {
                       const payerM = members.find(m => m.id === exp.payerId);
                       let currentTWD = exp.amountTWD;
+                      const notebookTapes = [
+                        'rgba(242, 156, 176, 0.58)',
+                        'rgba(242, 201, 107, 0.58)',
+                        'rgba(142, 197, 232, 0.58)',
+                        'rgba(143, 208, 178, 0.58)',
+                      ];
 
                       const splitMembers = members.filter(m => (exp.splitWithIds || []).includes(m.id));
                       return (
                           <div key={exp.id} onClick={() => openEditModal(exp)} className={`py-4 px-4 flex flex-col gap-3 cursor-pointer active:scale-[0.98] transition-all relative ${
                             theme === 'handdrawn'
                               ? 'bg-white border border-[#4B3F35]/15 shadow-sm rounded-xl rotate-[0.1deg]'
+                              : theme === 'notebook'
+                              ? 'bg-white rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] pt-5 mt-1'
                               : 'bg-white rounded-2xl shadow-soft border border-slate-50'
                           }`}>
                           {theme === 'handdrawn' && (
@@ -619,41 +689,83 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                               idx % 3 === 0 ? 'bg-sky-200/50' : idx % 3 === 1 ? 'bg-pink-200/50' : 'bg-amber-200/50'
                             }`} />
                           )}
+                          {theme === 'notebook' && (
+                            <div
+                              aria-hidden="true"
+                              className="notebook-washi-tape absolute -top-2 left-1/2 -translate-x-1/2 w-12 h-3.5 rounded-[2px] pointer-events-none z-10"
+                              style={{
+                                backgroundColor: notebookTapes[idx % notebookTapes.length],
+                                transform: `rotate(${idx % 2 === 0 ? '-1.5deg' : '1.5deg'})`,
+                              }}
+                            />
+                          )}
                           <div className="flex justify-between items-start">
                               <div className="flex gap-3 min-w-0">
                                   <div className={`w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 ${
-                                    theme === 'handdrawn' ? 'bg-stone-50 border border-stone-100' : 'bg-slate-50 border border-slate-100 shadow-xs'
+                                    theme === 'handdrawn'
+                                      ? 'bg-stone-50 border border-stone-100'
+                                      : theme === 'notebook'
+                                      ? 'bg-[#FAF7EE] border-[1.5px] border-[#4A3B32]/40'
+                                      : 'bg-slate-50 border border-slate-100 shadow-xs'
                                   }`}>{(allCategories as any)[exp.category] || '💸'}</div>
                                   <div className="pt-0.5 min-w-0">
-                                    <div className={`text-sm font-bold leading-tight mb-1 truncate ${theme === 'handdrawn' ? 'text-stone-700' : 'text-slate-800'}`}>{exp.description}</div>
+                                    <div className={`text-sm font-bold leading-tight mb-1 truncate ${
+                                      theme === 'handdrawn' ? 'text-stone-700' : theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-800'
+                                    }`}>{exp.description}</div>
                                     <div className="flex items-center gap-2">
-                                       <span className={`text-[10px] font-black tracking-tight ${theme === 'handdrawn' ? 'text-stone-400' : 'text-slate-400'}`}>By <span style={{ color: 'var(--brand-color)' }}>{payerM?.name}</span></span>
+                                       <span className={`text-[10px] font-black tracking-tight ${
+                                         theme === 'handdrawn' ? 'text-stone-400' : theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400'
+                                       }`}>By <span style={{ color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }}>{payerM?.name}</span></span>
                                        {exp.customSplits && <span className="text-[8px] bg-amber-50 text-amber-500 px-1.5 py-0.5 rounded font-black border border-amber-100 uppercase tracking-tighter">Custom</span>}
                                     </div>
                                   </div>
                               </div>
                               <div className="text-right pt-0.5 shrink-0">
-                                  <div className="flex items-center justify-end gap-1 text-[9px] font-black text-slate-300 uppercase mb-1">
+                                  <div className={`flex items-center justify-end gap-1 text-[9px] font-black uppercase mb-1 ${
+                                    theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-300'
+                                  }`}>
                                     <Clock size={9} /> {exp.time || '--:--'}
                                   </div>
-                                  <div className={`text-sm font-black tracking-tight leading-none mb-1 ${theme === 'handdrawn' ? 'text-stone-800' : 'text-slate-900'}`}>NT$ {currentTWD.toLocaleString()}</div>
-                                  <div className="text-[10px] font-black uppercase tracking-tighter leading-none" style={{ color: 'var(--brand-color)' }}>
-                                    {exp.currency === 'TWD' ? `NT$ ${exp.amount.toLocaleString()}` : `${exp.currency} ${exp.amount?.toLocaleString()}`}
-                                  </div>
+                                  {exp.currency && exp.currency !== 'TWD' ? (
+                                    <>
+                                      <div className={`text-sm font-black tracking-tight leading-none mb-1 tabular-nums ${
+                                        theme === 'handdrawn' ? 'text-stone-800' : theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-900'
+                                      }`}>
+                                        {formatCurrencyAmount(exp.currency, exp.amount ?? 0)}
+                                      </div>
+                                      <div className={`text-[11px] font-bold opacity-65 tabular-nums leading-none ${
+                                        theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-500'
+                                      }`}>
+                                        ≈ NT${Math.round(currentTWD).toLocaleString()}
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <div className={`text-sm font-black tracking-tight leading-none tabular-nums ${
+                                      theme === 'handdrawn' ? 'text-stone-800' : theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-900'
+                                    }`}>
+                                      NT${Math.round(currentTWD).toLocaleString()}
+                                    </div>
+                                  )}
                               </div>
                           </div>
                           {exp.notes && (
                             <div className="px-1 -mt-1">
-                              <p className="text-[10px] text-slate-400 italic font-medium line-clamp-1 border-l-2 border-slate-100 pl-2">{exp.notes}</p>
+                              <p className={`text-[10px] italic font-medium line-clamp-1 border-l-2 pl-2 ${
+                                theme === 'notebook' ? 'text-[#8B7768] border-[#4A3B32]/25' : 'text-slate-400 border-slate-100'
+                              }`}>{exp.notes}</p>
                             </div>
                           )}
-                          <div className="flex items-center pt-2 border-t border-stone-50">
+                          <div className={`flex items-center pt-2 border-t ${
+                            theme === 'notebook' ? 'border-dashed border-[#4A3B32]/20' : 'border-stone-50'
+                          }`}>
                               <div className="flex flex-wrap gap-1.5 flex-1">
                                   {splitMembers.map(sm => (
-                                      <img key={sm.id} src={sm.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${sm.id}`} className="h-5 w-5 rounded-full ring-1 ring-white shadow-sm bg-white object-cover" alt={sm.name} />
+                                      <img key={sm.id} src={sm.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${sm.id}`} className={`h-5 w-5 rounded-full shadow-sm bg-white object-cover ${theme === 'notebook' ? 'ring-1 ring-[#4A3B32]/50' : 'ring-1 ring-white'}`} alt={sm.name} />
                                   ))}
                               </div>
-                              <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest pl-2 italic shrink-0">{(exp.splitWithIds || []).length} 參與者</span>
+                              <span className={`text-[9px] font-black uppercase tracking-widest pl-2 italic shrink-0 ${
+                                theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-300'
+                              }`}>{(exp.splitWithIds || []).length} 參與者</span>
                           </div>
                           </div>
                       );
@@ -664,14 +776,31 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
               </div>
             ) : (
               <div className="space-y-8">
-            <div className="bg-sky-50 rounded-2xl p-5 border border-sky-100 shadow-soft space-y-4">
+            <div className={
+              theme === 'notebook'
+                ? 'bg-[#FFF8EB] rounded-2xl p-5 pt-6 border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] space-y-4 relative mt-1'
+                : 'bg-sky-50 rounded-2xl p-5 border border-sky-100 shadow-soft space-y-4'
+            }>
+                {theme === 'notebook' && (
+                  <div
+                    aria-hidden="true"
+                    className="notebook-washi-tape absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-4 rounded-[2px] -rotate-1 pointer-events-none"
+                    style={{ backgroundColor: 'rgba(242, 201, 107, 0.65)' }}
+                  />
+                )}
                 <div className="flex justify-between items-center gap-2">
                    <div className="flex items-center gap-2">
-                      <h4 className="text-sky-500 text-[10px] font-black tracking-tight uppercase shrink-0">匯率設定</h4>
+                      <h4 className={`text-[10px] font-black tracking-tight uppercase shrink-0 ${
+                        theme === 'notebook' ? 'text-[#4A3B32]' : 'text-sky-500'
+                      }`}>匯率設定</h4>
                       <select 
                         value={settingCurrency} 
                         onChange={(e) => setSettingCurrency(e.target.value)}
-                        className="bg-sky-100/50 text-[10px] font-black p-1 rounded border border-sky-200 outline-none text-sky-600"
+                        className={`text-[10px] font-black p-1 rounded border outline-none ${
+                          theme === 'notebook'
+                            ? 'bg-white text-[#4A3B32] border-[#4A3B32]/40'
+                            : 'bg-sky-100/50 border-sky-200 text-sky-600'
+                        }`}
                       >
                         {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
                       </select>
@@ -680,7 +809,11 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                     href="https://rate.bot.com.tw/xrt?Lang=zh-TW" 
                     target="_blank" 
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-[9px] font-black text-sky-400/70 hover:text-sky-400 transition-colors uppercase bg-white/60 px-2 py-1 rounded-lg border border-sky-400/10"
+                    className={`flex items-center gap-1 text-[9px] font-black transition-colors uppercase px-2 py-1 rounded-lg border ${
+                      theme === 'notebook'
+                        ? 'text-[#4A3B32] bg-white border-[#4A3B32]/35 hover:bg-[#FAF7EE]'
+                        : 'text-sky-400/70 hover:text-sky-400 bg-white/60 border-sky-400/10'
+                    }`}
                    >
                      <Landmark size={10} /> 查看台銀牌告 <ExternalLink size={8} />
                    </a>
@@ -688,8 +821,12 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                 
                     <div className="grid grid-cols-1 gap-2">
                       <div className="flex items-center gap-1.5">
-                        <div className="text-slate-600 text-[10px] font-black leading-none uppercase shrink-0 whitespace-nowrap">1 {settingCurrency} ≈</div>
-                        <div className="flex-1 min-w-[68px] bg-white border border-sky-400/20 rounded-xl px-2 h-10 flex items-center shadow-sm">
+                        <div className={`text-[10px] font-black leading-none uppercase shrink-0 whitespace-nowrap ${
+                          theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-600'
+                        }`}>1 {settingCurrency} ≈</div>
+                        <div className={`flex-1 min-w-[68px] bg-white rounded-xl px-2 h-10 flex items-center shadow-sm ${
+                          theme === 'notebook' ? 'border-[1.5px] border-[#4A3B32]/45' : 'border border-sky-400/20'
+                        }`}>
                             <input
                               type="number"
                               step="0.0001"
@@ -702,16 +839,22 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                               }}
                               disabled={isReadOnly}
                               className="w-full text-center text-sm font-black bg-transparent outline-none disabled:opacity-50"
-                              style={{ color: 'var(--brand-color)' }}
+                              style={{ color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }}
                             />
                         </div>
-                        <div className="text-slate-600 text-[10px] font-black leading-none uppercase shrink-0">TWD</div>
+                        <div className={`text-[10px] font-black leading-none uppercase shrink-0 ${
+                          theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-600'
+                        }`}>TWD</div>
                         {!isReadOnly && (
                           <button
                             type="button"
                             onClick={handleFetchLatestRate}
                             disabled={isFetchingRate}
-                            className="shrink-0 h-10 px-2.5 rounded-xl bg-white/90 hover:bg-white border border-sky-200/80 text-sky-600 text-[10px] font-bold flex items-center gap-1 shadow-xs active:scale-95 transition-all disabled:opacity-60 whitespace-nowrap"
+                            className={`shrink-0 h-10 px-2.5 rounded-xl text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-all disabled:opacity-60 whitespace-nowrap ${
+                              theme === 'notebook'
+                                ? 'bg-white border-[1.5px] border-[#4A3B32] text-[#4A3B32] shadow-[1.5px_1.5px_0px_#4A3B32]'
+                                : 'bg-white/90 hover:bg-white border border-sky-200/80 text-sky-600 shadow-xs'
+                            }`}
                           >
                             {isFetchingRate ? (
                               <>
@@ -734,10 +877,21 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
 
             <div className="space-y-3">
                 <div className="flex items-center gap-2 px-1">
-                    <PieChart size={14} style={{ color: 'var(--brand-color)' }} />
-                    <h3 className="text-slate-700 text-sm font-bold uppercase tracking-tight">我的消費分佈</h3>
+                    <PieChart size={14} style={{ color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }} />
+                    <h3 className={`text-sm font-bold uppercase tracking-tight ${theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-700'}`}>我的消費分佈</h3>
                 </div>
-                <div className="bg-white rounded-[32px] p-6 shadow-soft border border-slate-50">
+                <div className={
+                  theme === 'notebook'
+                    ? 'bg-white rounded-2xl p-6 pt-7 border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] relative mt-1'
+                    : 'bg-white rounded-[32px] p-6 shadow-soft border border-slate-50'
+                }>
+                    {theme === 'notebook' && (
+                      <div
+                        aria-hidden="true"
+                        className="notebook-washi-tape absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-4 rounded-[2px] rotate-1 pointer-events-none"
+                        style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.58)' }}
+                      />
+                    )}
                     {myCategoryData.length > 0 ? (
                         <div className="space-y-6">
                             <div className="h-[200px] w-full">
@@ -796,24 +950,28 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
 
             <div className="space-y-3">
                 <div className="flex items-center gap-2 px-1">
-                    <PieChart size={14} style={{ color: 'var(--brand-color)' }} />
-                    <h3 className="text-slate-700 text-sm font-bold uppercase tracking-tight">個人總支出 (TWD)</h3>
+                    <PieChart size={14} style={{ color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }} />
+                    <h3 className={`text-sm font-bold uppercase tracking-tight ${theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-700'}`}>個人總支出 (TWD)</h3>
                 </div>
-                <div className="bg-white rounded-2xl shadow-soft border border-slate-50 divide-y divide-slate-50 overflow-hidden">
+                <div className={`bg-white rounded-2xl overflow-hidden ${
+                  theme === 'notebook'
+                    ? 'border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] divide-y divide-dashed divide-[#4A3B32]/20'
+                    : 'shadow-soft border border-slate-50 divide-y divide-slate-50'
+                }`}>
                     {members.map(m => {
                         const totalShare = Math.round(settlement.memberShare[m.id]);
                         return (
                           <div key={m.id} onClick={() => setViewingMemberDetailsId(m.id)} className="p-4 flex items-center justify-between cursor-pointer active:bg-slate-50 transition-colors">
                               <div className="flex items-center gap-3">
-                                  <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-slate-100 shadow-xs"><img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full object-cover" /></div>
+                                  <div className={`w-10 h-10 rounded-full overflow-hidden border-2 shadow-xs ${theme === 'notebook' ? 'border-[#4A3B32]' : 'border-slate-100'}`}><img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full object-cover" /></div>
                                   <div>
-                                      <div className="text-sm font-bold text-slate-700">{m.name}</div>
-                                      <div className="text-[9px] font-bold text-slate-300 uppercase tracking-widest">點擊查看支出詳情</div>
+                                      <div className={`text-sm font-bold ${theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-700'}`}>{m.name}</div>
+                                      <div className={`text-[9px] font-bold uppercase tracking-widest ${theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-300'}`}>點擊查看支出詳情</div>
                                   </div>
                               </div>
                               <div className="flex items-center gap-2 text-right">
-                                  <div className="text-sm font-black" style={{ color: 'var(--brand-color)' }}>NT$ {totalShare.toLocaleString()}</div>
-                                  <ChevronRight size={16} className="text-slate-200" />
+                                  <div className="text-sm font-black" style={{ color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }}>NT$ {totalShare.toLocaleString()}</div>
+                                  <ChevronRight size={16} className={theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-200'} />
                               </div>
                           </div>
                         );
@@ -823,29 +981,33 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
 
             <div className="space-y-3">
                 <div className="flex items-center gap-2 px-1">
-                    <CreditCard size={14} style={{ color: 'var(--brand-color)' }} />
-                    <h3 className="text-slate-700 text-sm font-bold uppercase tracking-tight">結算清單</h3>
+                    <CreditCard size={14} style={{ color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }} />
+                    <h3 className={`text-sm font-bold uppercase tracking-tight ${theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-700'}`}>結算清單</h3>
                 </div>
-                <div className="bg-white rounded-2xl shadow-soft border border-slate-50 overflow-hidden">
-                    <div className="divide-y divide-slate-50">
+                <div className={`bg-white rounded-2xl overflow-hidden ${
+                  theme === 'notebook'
+                    ? 'border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32]'
+                    : 'shadow-soft border border-slate-50'
+                }`}>
+                    <div className={theme === 'notebook' ? 'divide-y divide-dashed divide-[#4A3B32]/20' : 'divide-y divide-slate-50'}>
                     {settlement.transactions.length > 0 ? settlement.transactions.map((t, idx) => {
                         const from = members.find(m => m.id === t.from), to = members.find(m => m.id === t.to);
                         return (
                             <div key={idx} className="p-4 pr-6 flex items-center justify-between bg-white">
                                 <div className="flex items-center gap-2 justify-start min-w-0">
                                     <div className="flex flex-col items-center gap-1 w-12 shrink-0">
-                                        <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-slate-100 shadow-sm"><img src={from?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${t.from}`} alt={from?.name} className="w-full h-full object-cover" /></div>
-                                        <span className="text-[9px] font-black text-slate-400 tracking-tighter truncate w-full text-center">{from?.name}</span>
+                                        <div className={`w-10 h-10 rounded-full overflow-hidden border-2 shadow-sm ${theme === 'notebook' ? 'border-[#4A3B32]' : 'border-slate-100'}`}><img src={from?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${t.from}`} alt={from?.name} className="w-full h-full object-cover" /></div>
+                                        <span className={`text-[9px] font-black tracking-tighter truncate w-full text-center ${theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400'}`}>{from?.name}</span>
                                     </div>
-                                    <div className="flex items-center px-1 shrink-0"><ArrowRight size={18} className="text-sky-200" strokeWidth={3} /></div>
+                                    <div className="flex items-center px-1 shrink-0"><ArrowRight size={18} className={theme === 'notebook' ? 'text-[#4A3B32]' : 'text-sky-200'} strokeWidth={3} /></div>
                                     <div className="flex flex-col items-center gap-1 w-12 shrink-0">
-                                        <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-slate-100 shadow-sm"><img src={to?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${t.to}`} alt={to?.name} className="w-full h-full object-cover" /></div>
-                                        <span className="text-[9px] font-black text-slate-400 tracking-tighter truncate w-full text-center">{to?.name}</span>
+                                        <div className={`w-10 h-10 rounded-full overflow-hidden border-2 shadow-sm ${theme === 'notebook' ? 'border-[#4A3B32]' : 'border-slate-100'}`}><img src={to?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${t.to}`} alt={to?.name} className="w-full h-full object-cover" /></div>
+                                        <span className={`text-[9px] font-black tracking-tighter truncate w-full text-center ${theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400'}`}>{to?.name}</span>
                                     </div>
                                 </div>
                                 <div className="text-right ml-2 shrink-0">
-                                    <div className="text-[9px] font-black text-slate-300 mb-1 uppercase tracking-widest">應給付</div>
-                                    <div className="font-black text-lg tracking-tight leading-none" style={{ color: 'var(--brand-color)' }}>NT$ {t.amount.toLocaleString()}</div>
+                                    <div className={`text-[9px] font-black mb-1 uppercase tracking-widest ${theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-300'}`}>應給付</div>
+                                    <div className="font-black text-lg tracking-tight leading-none" style={{ color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }}>NT$ {t.amount.toLocaleString()}</div>
                                 </div>
                             </div>
                         )
@@ -864,7 +1026,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
       {viewingMemberDetailsId && viewingMember && (
         <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-sm flex items-end justify-center">
             <div className="bg-white w-full max-w-[390px] rounded-t-[32px] p-6 shadow-2xl animate-in slide-in-from-bottom-10 overflow-hidden flex flex-col max-h-[85vh]">
-                <div className="flex justify-between items-center mb-6 shrink-0">
+                <div className="flex justify-between items-center pb-4 mb-4 border-b border-slate-100 shrink-0">
                     <div className="flex items-center gap-3">
                         <img src={viewingMember.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${viewingMember.id}`} className="w-10 h-10 rounded-full border-2 border-sky-100 object-cover" alt={viewingMember.name} />
                         <div>
@@ -885,7 +1047,8 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                               const splitIds = exp.splitWithIds || [];
                               let individualShareTWD = 0;
                               if (exp.customSplits && exp.customSplits[viewingMember.id] !== undefined) {
-                                individualShareTWD = Math.round(exp.customSplits[viewingMember.id] * (exp.amountTWD / (exp.amount || 1)));
+                                const ratio = exp.amount > 0 ? (exp.amountTWD / exp.amount) : 1;
+                                individualShareTWD = Math.round(exp.customSplits[viewingMember.id] * ratio);
                               } else {
                                 individualShareTWD = splitIds.length > 0 ? Math.round(currentTWD / splitIds.length) : 0;
                               }
@@ -903,7 +1066,9 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                                     </div>
                                     <div className="text-right shrink-0">
                                       <div className="text-sm font-black" style={{ color: 'var(--brand-color)' }}>NT$ {individualShareTWD.toLocaleString()}</div>
-                                      <div className="text-[9px] font-bold text-slate-300">總計 {exp.currency} {exp.amount.toLocaleString()}</div>
+                                      <div className="text-[9px] font-bold text-slate-300">
+                                        總計 {exp.currency === 'TWD' ? `NT$ ${Math.round(exp.amountTWD ?? exp.amount ?? 0).toLocaleString()}` : `${exp.currency} ${(exp.amount ?? 0).toLocaleString()}`}
+                                      </div>
                                     </div>
                                   </div>
                                   {exp.notes && (
@@ -929,28 +1094,123 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
             <div className="bg-white w-full max-w-[390px] rounded-t-[32px] p-6 shadow-2xl animate-in slide-in-from-bottom-10 overflow-y-auto max-h-[90vh]">
                 <div className="flex justify-between items-center mb-6"><h2 className="text-lg font-bold text-slate-800">{editingId ? '編輯款項' : '新增支出'}</h2><button onClick={() => setIsModalOpen(false)} className="text-slate-300 text-xl">✕</button></div>
                 <div className="space-y-4">
-                    <div className="flex gap-3 items-end bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                        <div className="flex-1 min-w-0"><label className="text-[9px] font-bold text-slate-300 uppercase tracking-widest mb-1 block px-1">金額</label><input type="number" value={amountInput} onChange={(e) => setAmountInput(e.target.value)} className="w-full text-2xl font-bold text-slate-800 bg-transparent outline-none" placeholder="0" /></div>
-                        <div className="flex bg-white rounded-xl p-1 shadow-xs border border-slate-100 shrink-0 gap-1">
-                             {defaultCurrency !== 'TWD' && (
-                               <button onClick={() => setInputCurrency(defaultCurrency)} className={`px-2 py-1 rounded-lg text-[9px] font-bold transition-all ${inputCurrency === defaultCurrency ? 'bg-sky-400 text-white' : 'text-slate-400'}`}>{defaultCurrency}</button>
-                             )}
-                             <button onClick={() => setInputCurrency('TWD')} className={`px-2 py-1 rounded-lg text-[9px] font-bold transition-all ${inputCurrency === 'TWD' ? 'bg-sky-400 text-white' : 'text-slate-400'}`}>TWD</button>
-                             <div className="relative">
-                                <select 
-                                  value={CURRENCIES.includes(inputCurrency) && inputCurrency !== defaultCurrency && inputCurrency !== 'TWD' ? inputCurrency : ''} 
-                                  onChange={(e) => e.target.value && setInputCurrency(e.target.value)}
-                                  className={`px-2 py-1 rounded-lg text-[9px] font-bold transition-all appearance-none outline-none border-none pr-4 ${CURRENCIES.includes(inputCurrency) && inputCurrency !== defaultCurrency && inputCurrency !== 'TWD' ? 'bg-sky-400 text-white' : 'text-slate-400 bg-slate-50'}`}
+                    {(() => {
+                      const parsedVal = parseFloat(amountInput);
+                      const hasValidAmount = !isNaN(parsedVal) && parsedVal > 0;
+                      const inputRate = rates[inputCurrency] || DEFAULT_RATES[inputCurrency] || 1;
+                      const localRate = rates[defaultCurrency] || DEFAULT_RATES[defaultCurrency] || 1;
+                      const isOtherCurrency = CURRENCIES.includes(inputCurrency) && inputCurrency !== defaultCurrency && inputCurrency !== 'TWD';
+                      let convertedPreview: string | null = null;
+                      if (hasValidAmount) {
+                        if (inputCurrency !== 'TWD') {
+                          convertedPreview = `≈ NT$${Math.round(parsedVal * inputRate).toLocaleString()}`;
+                        } else if (defaultCurrency !== 'TWD' && localRate > 0) {
+                          const estLocal = Math.round((parsedVal / localRate) * 100) / 100;
+                          convertedPreview = `≈ ${formatCurrencyAmount(defaultCurrency, estLocal)}`;
+                        }
+                      }
+                      const localLabel = CURRENCY_META[defaultCurrency]?.shortLabel || defaultCurrency;
+
+                      return (
+                        <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-2">
+                          <div className="flex gap-2.5 items-center">
+                            <div className="flex-1 min-w-0">
+                              <label className="text-[9px] font-bold text-slate-300 uppercase tracking-widest mb-1 block px-0.5">金額</label>
+                              <div className="flex items-baseline gap-1.5">
+                                <span className="text-sm font-black text-slate-400 shrink-0">
+                                  {CURRENCY_META[inputCurrency]?.symbol || inputCurrency}
+                                </span>
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  value={amountInput}
+                                  onChange={(e) => setAmountInput(e.target.value)}
+                                  className="w-full min-w-0 text-2xl font-bold text-slate-800 bg-transparent outline-none tabular-nums"
+                                  placeholder="0"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="shrink-0 flex flex-col items-end gap-1.5">
+                              {/* Local Currency ⇄ NT$ Segmented Button */}
+                              <div className="inline-flex items-center bg-white rounded-xl p-1 shadow-xs border border-slate-200/80 gap-0.5">
+                                {defaultCurrency !== 'TWD' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setInputCurrency(defaultCurrency)}
+                                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap active:scale-95 ${
+                                      inputCurrency === defaultCurrency ? 'shadow-xs' : 'text-slate-400 hover:text-slate-600'
+                                    }`}
+                                    style={
+                                      inputCurrency === defaultCurrency
+                                        ? { backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }
+                                        : undefined
+                                    }
+                                  >
+                                    {localLabel}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setInputCurrency('TWD')}
+                                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap active:scale-95 ${
+                                    inputCurrency === 'TWD' ? 'shadow-xs' : 'text-slate-400 hover:text-slate-600'
+                                  }`}
+                                  style={
+                                    inputCurrency === 'TWD'
+                                      ? { backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }
+                                      : undefined
+                                  }
                                 >
-                                  <option value="">其他</option>
+                                  NT$
+                                </button>
+                              </div>
+
+                              {/* Compact third-country currency selector */}
+                              <div className="relative inline-flex items-center">
+                                <select
+                                  value={isOtherCurrency ? inputCurrency : ''}
+                                  onChange={(e) => e.target.value && setInputCurrency(e.target.value)}
+                                  className={`pl-2 pr-5 py-0.5 rounded-lg text-[10px] font-bold transition-all appearance-none outline-none cursor-pointer ${
+                                    isOtherCurrency
+                                      ? 'border shadow-xs'
+                                      : 'text-slate-400 bg-transparent hover:text-slate-600'
+                                  }`}
+                                  style={
+                                    isOtherCurrency
+                                      ? {
+                                          backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
+                                          borderColor: 'rgba(var(--brand-color-rgb), 0.3)',
+                                          color: 'var(--brand-color)',
+                                        }
+                                      : undefined
+                                  }
+                                >
+                                  <option value="">其他幣別</option>
                                   {CURRENCIES.filter(c => c !== defaultCurrency && c !== 'TWD').map(c => (
-                                    <option key={c} value={c}>{c}</option>
+                                    <option key={c} value={c}>
+                                      {CURRENCY_META[c]?.shortLabel || c} ({c})
+                                    </option>
                                   ))}
                                 </select>
-                                <ChevronDown size={8} className={`absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none ${CURRENCIES.includes(inputCurrency) && inputCurrency !== defaultCurrency && inputCurrency !== 'TWD' ? 'text-white' : 'text-slate-400'}`} />
-                             </div>
+                                <ChevronDown
+                                  size={10}
+                                  className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                                  style={{ color: isOtherCurrency ? 'var(--brand-color)' : '#94A3B8' }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          {convertedPreview && (
+                            <div className="pt-1.5 border-t border-slate-200/60 flex items-center justify-between text-[11px] font-bold text-slate-400 tabular-nums px-0.5">
+                              <span>即時換算</span>
+                              <span style={{ color: 'var(--brand-color)' }}>{convertedPreview}</span>
+                            </div>
+                          )}
                         </div>
-                    </div>
+                      );
+                    })()}
                     
                     <div className="space-y-2">
                         <label className="text-[8px] font-black text-slate-300 uppercase tracking-widest block ml-1">支出分類</label>

@@ -322,16 +322,33 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
                  referrerPolicy="no-referrer"
                />
             </div>
+          ) : theme === 'notebook' ? (
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border-2 border-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]"
+              style={{ backgroundColor: 'var(--brand-color)', color: '#4A3B32' }}
+            >
+               <PenTool size={20} />
+            </div>
           ) : (
             <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.1)', color: 'var(--brand-color)' }}>
                <PenTool size={20} />
             </div>
           )}
-          <h2 className={`text-xl font-black tracking-tight ${theme === 'handdrawn' ? 'text-stone-700' : theme === 'hipster' ? 'text-stone-800 font-hipster uppercase tracking-widest' : 'text-slate-800'}`}>旅行日誌</h2>
+          <h2 className={`text-xl font-black tracking-tight ${
+            theme === 'handdrawn'
+              ? 'text-stone-700'
+              : theme === 'notebook'
+              ? 'text-[#4A3B32] font-notebook'
+              : theme === 'hipster'
+              ? 'text-stone-800 font-hipster uppercase tracking-widest'
+              : 'text-slate-800'
+          }`}>旅行日誌</h2>
         </div>
 
         <div className="mb-4">
-          <label className="text-[9px] font-black text-slate-300 uppercase tracking-[0.2em] ml-2 mb-2 block">是誰寫的？</label>
+          <label className={`text-[9px] font-black uppercase tracking-[0.2em] ml-2 mb-2 block ${
+            theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-300'
+          }`}>是誰寫的？</label>
           <div className="flex gap-3 overflow-x-auto no-scrollbar py-1 px-1">
             {members.map(m => (
               <button
@@ -341,23 +358,47 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
               >
                 <div 
                   className={`w-11 h-11 rounded-full border-2 p-0.5 transition-all ${authorId === m.id ? 'scale-105 shadow-md' : 'border-transparent opacity-40 grayscale'}`}
-                  style={{ borderColor: (authorId === m.id && theme !== 'handdrawn') ? 'var(--brand-color)' : 'transparent' }}
+                  style={{
+                    borderColor:
+                      authorId === m.id
+                        ? theme === 'notebook'
+                          ? '#4A3B32'
+                          : theme !== 'handdrawn'
+                          ? 'var(--brand-color)'
+                          : 'transparent'
+                        : 'transparent',
+                  }}
                 >
                   <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full rounded-full object-cover" />
                 </div>
-                <span className={`text-[9px] font-black transition-colors ${authorId === m.id ? '' : 'text-slate-400'}`} style={{ color: authorId === m.id ? 'var(--brand-color)' : undefined }}>{m.name}</span>
+                <span
+                  className={`text-[9px] font-black transition-colors ${authorId === m.id ? '' : theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400'}`}
+                  style={{ color: authorId === m.id ? (theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)') : undefined }}
+                >{m.name}</span>
               </button>
             ))}
           </div>
         </div>
 
         <div className={`flex flex-col p-6 mb-8 shrink-0 ${isReadOnly ? 'hidden' : ''} ${
-          theme === 'handdrawn' ? 'bg-white border-2 border-[#4B3F35]/15 rounded-xl shadow-[4px_4px_0_0_rgba(75,63,53,0.05)]' : 
-          'bg-white rounded-[32px] shadow-soft border border-slate-50'
+          theme === 'handdrawn'
+            ? 'bg-white border-2 border-[#4B3F35]/15 rounded-xl shadow-[4px_4px_0_0_rgba(75,63,53,0.05)]'
+            : theme === 'notebook'
+            ? 'bg-white rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] relative pt-7 mt-1'
+            : 'bg-white rounded-[32px] shadow-soft border border-slate-50'
         }`}>
-          <h3 className="text-base font-black text-slate-800 mb-4 items-center flex justify-between">
+          {theme === 'notebook' && (
+            <div
+              aria-hidden="true"
+              className="notebook-washi-tape absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-4 rounded-[2px] -rotate-1 pointer-events-none"
+              style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.58)' }}
+            />
+          )}
+          <h3 className={`text-base font-black mb-4 items-center flex justify-between ${
+            theme === 'notebook' ? 'text-[#4A3B32] font-notebook' : 'text-slate-800'
+          }`}>
             我的回憶
-            {isUploading && <Loader2 size={16} className="animate-spin" style={{ color: 'var(--brand-color)' }} />}
+            {isUploading && <Loader2 size={16} className="animate-spin" style={{ color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }} />}
           </h3>
           
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -365,15 +406,23 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
               value={inputContent}
               onChange={e => setInputContent(e.target.value)}
               placeholder={`${members.find(m => m.id === authorId)?.name || '我'}，今天過得怎麼樣？`}
-              className="w-full p-5 rounded-[20px] bg-slate-50 border border-slate-100 outline-none resize-none text-xs font-bold text-slate-700 min-h-[100px] transition-all"
+              className={`w-full p-5 rounded-[20px] outline-none resize-none text-xs font-bold min-h-[100px] transition-all ${
+                theme === 'notebook'
+                  ? 'bg-[#FAF7EE] border-[1.5px] border-[#4A3B32]/35 text-[#4A3B32] placeholder:text-[#8B7768]/65'
+                  : 'bg-slate-50 border border-slate-100 text-slate-700'
+              }`}
               style={{ 
-                borderColor: editingId ? 'var(--brand-color)' : undefined,
-                backgroundColor: editingId ? 'rgba(var(--brand-color-rgb), 0.05)' : undefined
+                borderColor: editingId ? (theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)') : undefined,
+                backgroundColor: editingId ? 'rgba(var(--brand-color-rgb), 0.08)' : undefined
               }}
             />
 
-            <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
-              <div className="w-12 h-12 bg-white rounded-xl border border-slate-200 overflow-hidden flex-shrink-0 relative group">
+            <div className={`flex items-center gap-3 p-3 rounded-2xl border ${
+              theme === 'notebook' ? 'bg-[#FAF7EE] border-[#4A3B32]/30' : 'bg-slate-50 border-slate-100'
+            }`}>
+              <div className={`w-12 h-12 bg-white rounded-xl border overflow-hidden flex-shrink-0 relative group ${
+                theme === 'notebook' ? 'border-[#4A3B32]/40' : 'border-slate-200'
+              }`}>
                 {inputImage ? (
                   <>
                     <img src={inputImage} className="w-full h-full object-cover" alt="Preview" />
@@ -391,7 +440,11 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
                   </div>
                 )}
               </div>
-              <label className="flex-1 flex items-center justify-center gap-2 py-3 bg-white border border-slate-100 rounded-xl text-xs font-black text-slate-500 cursor-pointer hover:bg-slate-50 transition-colors">
+              <label className={`flex-1 flex items-center justify-center gap-2 py-3 bg-white border rounded-xl text-xs font-black cursor-pointer transition-colors ${
+                theme === 'notebook'
+                  ? 'border-[#4A3B32]/40 text-[#4A3B32] hover:bg-[#FFFDF8]'
+                  : 'border-slate-100 text-slate-500 hover:bg-slate-50'
+              }`}>
                 <Camera size={14} />
                 <span>{inputImage ? '更換相片' : '新增相片'}</span>
                 <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
@@ -411,8 +464,14 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
               <button 
                 type="submit" 
                 disabled={isUploading}
-                className="flex-[2] py-3 text-white rounded-[16px] font-black text-xs shadow-lg flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50"
-                style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}
+                className={`flex-[2] py-3 rounded-[16px] font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50 ${
+                  theme === 'notebook' ? 'border-2 border-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]' : 'text-white shadow-lg'
+                }`}
+                style={
+                  theme === 'notebook'
+                    ? { backgroundColor: 'var(--brand-color)', color: '#4A3B32' }
+                    : { backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }
+                }
               >
                 {!isUploading && !editingId && <Send size={16} />}
                 {isUploading ? <Loader2 size={16} className="animate-spin" /> : (editingId ? '儲存變更' : '發布日誌')}
@@ -423,43 +482,66 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
 
         <div className="space-y-4 pb-20">
           <div className="flex items-center gap-3 px-2">
-            <h4 className="text-[9px] font-black text-slate-300 uppercase tracking-[0.2em]">過往回憶</h4>
-            <div className="h-[1px] flex-1 bg-slate-100"></div>
+            <h4 className={`text-[9px] font-black uppercase tracking-[0.2em] ${
+              theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-300'
+            }`}>過往回憶</h4>
+            <div className={`h-[1px] flex-1 ${theme === 'notebook' ? 'border-t border-dashed border-[#4A3B32]/30 bg-transparent' : 'bg-slate-100'}`}></div>
           </div>
 
-          {entries.map(entry => {
+          {entries.map((entry, idx) => {
             const author = members.find(m => m.id === entry.authorId);
             const dateObj = new Date(entry.date);
             const dateStr = `${dateObj.getMonth()+1}/${dateObj.getDate()} ${dateObj.getHours().toString().padStart(2, '0')}:${dateObj.getMinutes().toString().padStart(2, '0')}`;
+            const notebookTapes = [
+              'rgba(242, 156, 176, 0.58)',
+              'rgba(242, 201, 107, 0.58)',
+              'rgba(142, 197, 232, 0.58)',
+              'rgba(143, 208, 178, 0.58)',
+            ];
             
             return (
               <div key={entry.id} className={`${
-                theme === 'handdrawn' ? 'bg-white p-5 border border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.02)]' : 
-                'bg-white p-5 rounded-[24px] shadow-soft border border-slate-50'
+                theme === 'handdrawn'
+                  ? 'bg-white p-5 border border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.02)]'
+                  : theme === 'notebook'
+                  ? 'bg-white p-5 pt-6 rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] relative mt-2'
+                  : 'bg-white p-5 rounded-[24px] shadow-soft border border-slate-50'
               } transition-all`}>
+                {theme === 'notebook' && (
+                  <div
+                    aria-hidden="true"
+                    className="notebook-washi-tape absolute -top-2 left-1/2 -translate-x-1/2 w-14 h-3.5 rounded-[2px] pointer-events-none"
+                    style={{
+                      backgroundColor: notebookTapes[idx % notebookTapes.length],
+                      transform: `rotate(${idx % 2 === 0 ? '-1.5deg' : '1.5deg'})`,
+                    }}
+                  />
+                )}
                 <div className="flex items-center gap-2 mb-3">
-                  <div className="w-8 h-8 rounded-full overflow-hidden border-2 border-slate-50">
+                  <div className={`w-8 h-8 rounded-full overflow-hidden border-2 ${theme === 'notebook' ? 'border-[#4A3B32]' : 'border-slate-50'}`}>
                     <img src={author?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${entry.authorId}`} alt={author?.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                   </div>
                   <div className="flex-1">
-                    <span className="text-xs font-black text-slate-800 block leading-tight">{author?.name}</span>
-                    <span className="text-[9px] font-black text-slate-300 uppercase tracking-tighter">{dateStr}</span>
+                    <span className={`text-xs font-black block leading-tight ${theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-800'}`}>{author?.name}</span>
+                    <span className={`text-[9px] font-black uppercase tracking-tighter ${theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-300'}`}>{dateStr}</span>
                   </div>
                   <div className="flex items-center gap-1">
                     {!isReadOnly && (
                       <>
-                        <button onClick={() => startEdit(entry)} className={`${theme === 'handdrawn' ? 'text-stone-300' : 'text-slate-200'} p-1.5 transition-colors`} style={{ color: editingId === entry.id ? 'var(--brand-color)' : undefined }}><Pencil size={14} /></button>
-                        <button onClick={(e) => { e.stopPropagation(); setItemToDelete(entry.id); }} className={`${theme === 'handdrawn' ? 'text-stone-300' : 'text-slate-200'} p-1.5 hover:text-rose-400 transition-colors`}><X size={16} /></button>
+                        <button onClick={() => startEdit(entry)} className={`${theme === 'handdrawn' ? 'text-stone-300' : theme === 'notebook' ? 'text-[#8B7768]/70 hover:text-[#4A3B32]' : 'text-slate-200'} p-1.5 transition-colors`} style={{ color: editingId === entry.id ? (theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)') : undefined }}><Pencil size={14} /></button>
+                        <button onClick={(e) => { e.stopPropagation(); setItemToDelete(entry.id); }} className={`${theme === 'handdrawn' ? 'text-stone-300' : theme === 'notebook' ? 'text-[#8B7768]/70' : 'text-slate-200'} p-1.5 hover:text-rose-400 transition-colors`}><X size={16} /></button>
                       </>
                     )}
                   </div>
                 </div>
-                <p className="text-xs font-bold text-slate-600 leading-relaxed whitespace-pre-wrap pl-1 mb-3">
+                <p className={`text-xs font-bold leading-relaxed whitespace-pre-wrap pl-1 mb-3 ${theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-600'}`}>
                   {entry.content}
                 </p>
                 {entry.photos && entry.photos.length > 0 && entry.photos[0] && (
                   <div 
-                    className="rounded-2xl overflow-hidden aspect-video bg-slate-50 border border-slate-100 cursor-zoom-in"
+                    className={`rounded-2xl overflow-hidden aspect-video bg-slate-50 border cursor-zoom-in ${
+                      theme === 'notebook' ? 'border-[1.5px] border-[#4A3B32]/50' : 'border-slate-100'
+                    }`}
                     onClick={() => setZoomedImage(entry.photos![0])}
                   >
                     <img src={entry.photos[0]} alt="Journal" loading="lazy" decoding="async" className="w-full h-full object-cover" referrerPolicy="no-referrer" />

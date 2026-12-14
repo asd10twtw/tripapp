@@ -302,6 +302,16 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
               </div>
               <h2 className="text-xl font-black tracking-tight text-stone-800 font-hipster uppercase tracking-widest">購物清單</h2>
             </div>
+          ) : theme === 'notebook' ? (
+            <h2 className="text-2xl font-bold text-[#4A3B32] font-notebook flex items-center gap-2">
+              <div
+                className="p-2 rounded-xl border-2 border-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]"
+                style={{ backgroundColor: 'var(--brand-color)' }}
+              >
+                <ShoppingBag size={20} style={{ color: '#4A3B32' }} />
+              </div>
+              購物清單
+            </h2>
           ) : (
             <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
               <div className="p-2 rounded-xl" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.15)' }}>
@@ -314,8 +324,16 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
         {!isReadOnly && (
           <button 
             onClick={() => setShowAddModal(true)}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-white shadow-lg active:scale-95 transition-all"
-            style={{ backgroundColor: 'var(--brand-color)', boxShadow: '0 10px 15px -3px rgba(var(--brand-color-rgb), 0.3)' }}
+            className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all ${
+              theme === 'notebook'
+                ? 'border-2 border-[#4A3B32] text-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]'
+                : 'text-white shadow-lg'
+            }`}
+            style={
+              theme === 'notebook'
+                ? { backgroundColor: 'var(--brand-color)' }
+                : { backgroundColor: 'var(--brand-color)', boxShadow: '0 10px 15px -3px rgba(var(--brand-color-rgb), 0.3)' }
+            }
           >
             <Plus size={24} strokeWidth={3} />
           </button>
@@ -323,7 +341,9 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
       </div>
 
       <div className="mb-4 shrink-0">
-        <label className="text-[9px] font-black text-slate-300 uppercase tracking-[0.2em] ml-2 mb-2 block">是誰想買？</label>
+        <label className={`text-[9px] font-black uppercase tracking-[0.2em] ml-2 mb-2 block ${
+          theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-300'
+        }`}>是誰想買？</label>
         <div className="flex gap-3 overflow-x-auto no-scrollbar py-1 px-1">
           <button
             type="button"
@@ -332,19 +352,31 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
           >
             <div 
               className={`w-11 h-11 rounded-full border-2 p-0.5 transition-all flex items-center justify-center ${activeMemberId === 'ALL' ? 'scale-105 shadow-md' : 'border-transparent opacity-50'}`}
-              style={{ borderColor: (activeMemberId === 'ALL' && theme !== 'handdrawn') ? 'var(--brand-color)' : 'transparent' }}
+              style={{
+                borderColor:
+                  activeMemberId === 'ALL'
+                    ? theme === 'notebook'
+                      ? '#4A3B32'
+                      : theme !== 'handdrawn'
+                      ? 'var(--brand-color)'
+                      : 'transparent'
+                    : 'transparent',
+              }}
             >
               <div
                 className="w-full h-full rounded-full flex items-center justify-center"
                 style={{
                   backgroundColor: activeMemberId === 'ALL' ? 'var(--brand-color)' : '#F1F5F9',
-                  color: activeMemberId === 'ALL' ? 'var(--brand-text)' : '#64748B'
+                  color: activeMemberId === 'ALL' ? (theme === 'notebook' ? '#4A3B32' : 'var(--brand-text)') : '#64748B'
                 }}
               >
                 <Users size={18} />
               </div>
             </div>
-            <span className={`text-[9px] font-black transition-colors ${activeMemberId === 'ALL' ? '' : 'text-slate-400'}`} style={{ color: activeMemberId === 'ALL' ? 'var(--brand-color)' : undefined }}>全部</span>
+            <span
+              className={`text-[9px] font-black transition-colors ${activeMemberId === 'ALL' ? '' : theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400'}`}
+              style={{ color: activeMemberId === 'ALL' ? (theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)') : undefined }}
+            >全部</span>
           </button>
 
           {members.map(m => (
@@ -355,21 +387,43 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
             >
               <div 
                 className={`w-11 h-11 rounded-full border-2 p-0.5 transition-all ${activeMemberId === m.id ? 'scale-105 shadow-md' : 'border-transparent opacity-40 grayscale'}`}
-                style={{ borderColor: (activeMemberId === m.id && theme !== 'handdrawn') ? 'var(--brand-color)' : 'transparent' }}
+                style={{
+                  borderColor:
+                    activeMemberId === m.id
+                      ? theme === 'notebook'
+                        ? '#4A3B32'
+                        : theme !== 'handdrawn'
+                        ? 'var(--brand-color)'
+                        : 'transparent'
+                      : 'transparent',
+                }}
               >
                 <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full rounded-full object-cover" />
               </div>
-              <span className={`text-[9px] font-black transition-colors ${activeMemberId === m.id ? '' : 'text-slate-400'}`} style={{ color: activeMemberId === m.id ? 'var(--brand-color)' : undefined }}>{m.name}</span>
+              <span
+                className={`text-[9px] font-black transition-colors ${activeMemberId === m.id ? '' : theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400'}`}
+                style={{ color: activeMemberId === m.id ? (theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)') : undefined }}
+              >{m.name}</span>
             </button>
           ))}
         </div>
       </div>
 
-      <div className={`flex-1 min-h-0 backdrop-blur-sm p-4 flex flex-col ${
-        theme === 'handdrawn' ? 'bg-white border-2 border-[#4B3F35]/15 rounded-xl shadow-[4px_4px_0_0_rgba(75,63,53,0.05)]' : 
-        'bg-white/80 rounded-[32px] shadow-soft border border-slate-50'
+      <div className={`flex-1 min-h-0 p-4 flex flex-col ${
+        theme === 'handdrawn'
+          ? 'backdrop-blur-sm bg-white border-2 border-[#4B3F35]/15 rounded-xl shadow-[4px_4px_0_0_rgba(75,63,53,0.05)]'
+          : theme === 'notebook'
+          ? 'bg-white rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] relative pt-5 mt-1'
+          : 'backdrop-blur-sm bg-white/80 rounded-[32px] shadow-soft border border-slate-50'
       }`}>
-        <h3 className="text-base font-black text-slate-800 mb-3 shrink-0">
+        {theme === 'notebook' && (
+          <div
+            aria-hidden="true"
+            className="notebook-washi-tape absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-4 rounded-[2px] -rotate-1 pointer-events-none"
+            style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.58)' }}
+          />
+        )}
+        <h3 className={`text-base font-black mb-3 shrink-0 ${theme === 'notebook' ? 'text-[#4A3B32] font-notebook' : 'text-slate-800'}`}>
           {activeMemberId === 'ALL' ? '全部旅伴的願望' : `${activeMember?.name || ''} 的願望`}
         </h3>
         
@@ -380,31 +434,52 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
             <div 
               key={item.id} 
               className={`flex flex-col p-3.5 transition-all ${
-                theme === 'handdrawn' ? 'bg-white border border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.02)]' : 
-                'bg-white rounded-[24px] border border-slate-100 shadow-sm'
+                theme === 'handdrawn'
+                  ? 'bg-white border border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.02)]'
+                  : theme === 'notebook'
+                  ? 'bg-[#FFFDF8] rounded-xl border-[1.5px] border-[#4A3B32]/85 shadow-[2px_2px_0px_rgba(74,59,50,0.18)]'
+                  : 'bg-white rounded-[24px] border border-slate-100 shadow-sm'
               } ${item.completed ? 'opacity-60' : ''}`}
             >
               <div className="flex items-start gap-3">
                 <div 
                   onClick={() => !isReadOnly && toggleTodo(item.id, item.completed)}
-                  className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${item.completed ? 'border-transparent' : 'border-slate-200 bg-white'} ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
+                  className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${
+                    theme === 'notebook'
+                      ? 'border-[#4A3B32] bg-white'
+                      : item.completed
+                      ? 'border-transparent'
+                      : 'border-slate-200 bg-white'
+                  } ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
                   style={{ backgroundColor: item.completed ? 'var(--brand-color)' : undefined }}
                 >
-                  {item.completed && <Check size={14} style={{ color: 'var(--brand-text)' }} strokeWidth={4} />}
+                  {item.completed && <Check size={14} style={{ color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-text)' }} strokeWidth={4} />}
                 </div>
                 
                 <div className="flex-1 min-w-0" onClick={() => !isReadOnly && toggleTodo(item.id, item.completed)}>
                   <div className="flex items-center flex-wrap gap-1.5">
-                    <h4 className={`text-sm font-black break-all ${item.completed ? 'text-slate-400 line-through' : 'text-slate-800'} ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}>
+                    <h4 className={`text-sm font-black break-all ${
+                      item.completed
+                        ? 'text-slate-400 line-through'
+                        : theme === 'notebook'
+                        ? 'text-[#4A3B32]'
+                        : 'text-slate-800'
+                    } ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}>
                       {item.text}
                     </h4>
                     {activeMemberId === 'ALL' && owner && (
                       <span
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold shrink-0"
-                        style={{
-                          backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
-                          color: 'var(--brand-color)'
-                        }}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold shrink-0 ${
+                          theme === 'notebook' ? 'border border-[#4A3B32]/40' : ''
+                        }`}
+                        style={
+                          theme === 'notebook'
+                            ? { backgroundColor: '#FAF7EE', color: '#4A3B32' }
+                            : {
+                                backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
+                                color: 'var(--brand-color)'
+                              }
+                        }
                       >
                         <img
                           src={owner.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${owner.id}`}
@@ -416,7 +491,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
                     )}
                   </div>
                   {item.location && (
-                    <div className="flex items-center gap-1 mt-1 text-slate-400">
+                    <div className={`flex items-center gap-1 mt-1 ${theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400'}`}>
                       <MapPin size={10} />
                       <span className="text-[10px] font-bold truncate">{item.location}</span>
                     </div>
@@ -425,7 +500,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
 
                 <button 
                   onClick={(e) => { e.stopPropagation(); !isReadOnly && setItemToDelete(item.id); }} 
-                  className={`${theme === 'handdrawn' ? 'text-stone-300' : 'text-slate-200'} p-1 hover:text-rose-400 transition-colors shrink-0 ${isReadOnly ? 'hidden' : ''}`}
+                  className={`${theme === 'handdrawn' ? 'text-stone-300' : theme === 'notebook' ? 'text-[#8B7768]/70' : 'text-slate-200'} p-1 hover:text-rose-400 transition-colors shrink-0 ${isReadOnly ? 'hidden' : ''}`}
                 >
                   <Trash2 size={16} />
                 </button>
@@ -433,7 +508,9 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
 
               {item.image && (
                 <div 
-                  className="mt-3 rounded-2xl overflow-hidden aspect-video bg-slate-50 border border-slate-100 cursor-zoom-in"
+                  className={`mt-3 rounded-2xl overflow-hidden aspect-video bg-slate-50 border cursor-zoom-in ${
+                    theme === 'notebook' ? 'border-[1.5px] border-[#4A3B32]/50' : 'border-slate-100'
+                  }`}
                   onClick={(e) => { e.stopPropagation(); setZoomedImage(item.image!); }}
                 >
                   <img src={item.image} alt={item.text} loading="lazy" decoding="async" className="w-full h-full object-cover" referrerPolicy="no-referrer" />

@@ -334,9 +334,10 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
 
   const brandColorRGB = getBrandColorRGB(brandColor);
 
-  const isMinimalist = !['hipster', 'handdrawn', 'midnight', 'sapphire', 'y2k', 'pop', 'film'].includes(theme);
+  const isMinimalist = !['hipster', 'handdrawn', 'notebook', 'midnight', 'sapphire', 'y2k', 'pop', 'film'].includes(theme);
   const isHipster = theme === 'hipster';
   const isHanddrawn = theme === 'handdrawn';
+  const isNotebook = theme === 'notebook';
   const isMidnight = theme === 'midnight';
   const isSapphire = theme === 'sapphire';
   const isY2k = theme === 'y2k';
@@ -347,7 +348,8 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
   const hasMotto = Boolean(profile?.motto && profile.motto.trim().length > 0);
   const isCompactMiddle = !hasInterests && !hasMotto;
 
-  const popPastels = ['#FFE4E6', '#E0F2FE', '#D1FAE5', '#FEF9C3'];
+  const popPastels = ['#FADBD4', '#FCEBC0', '#DCEFF7', '#DFEFD5'];
+  const notebookPastels = ['#FDE6EC', '#FEF4D8', '#E2F2FC', '#E0F5EB'];
 
   type ThemeVisualConfig = {
     modalBg: string;
@@ -407,6 +409,36 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
         chevronColor: '#7A6A5C',
         summaryBorder: 'rgba(75, 63, 53, 0.18)',
         timelineBorder: 'rgba(75, 63, 53, 0.2)',
+        coverRadius: 'rounded-2xl',
+      }
+    : isNotebook
+    ? {
+        modalBg: '#FAF7EE',
+        modalFadeRgba: 'rgba(250, 247, 238, 0.86)',
+        modalRadius: 'rounded-[28px]',
+        modalBorder: '2px solid #4A3B32',
+        modalShadow: '4px 4px 0px #4A3B32, 0 22px 48px rgba(74, 59, 50, 0.2)',
+        headerBg: 'linear-gradient(135deg, #FDF2F5 0%, #FAF3E0 55%, #FAF7EE 100%)',
+        fontClass: 'font-notebook',
+        primaryText: '#4A3B32',
+        secondaryText: '#7D6A5C',
+        mutedText: '#8B7768',
+        accentColor: '#4A3B32',
+        closeBg: '#FFFFFF',
+        closeBorder: '2px solid #4A3B32',
+        closeColor: '#4A3B32',
+        statsRadius: 'rounded-2xl',
+        statsBg: '#FFFFFF',
+        statsBorder: '2px solid #4A3B32',
+        statsDivider: 'rgba(74, 59, 50, 0.18)',
+        statsShadow: '3px 3px 0px #4A3B32',
+        cardRadius: 'rounded-2xl',
+        cardBg: '#FFFFFF',
+        cardBorder: '2px solid #4A3B32',
+        cardShadow: '3px 3px 0px #4A3B32',
+        chevronColor: '#8B7768',
+        summaryBorder: 'rgba(74, 59, 50, 0.25)',
+        timelineBorder: 'rgba(74, 59, 50, 0.35)',
         coverRadius: 'rounded-2xl',
       }
     : isHipster
@@ -527,33 +559,33 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
       }
     : isPop
     ? {
-        modalBg: '#FFFFFF',
-        modalFadeRgba: 'rgba(255, 255, 255, 0.86)',
-        modalRadius: 'rounded-3xl',
-        modalBorder: '2.5px solid #000000',
-        modalShadow: '6px 6px 0px #000000',
-        headerBg: '#FAFAFA',
+        modalBg: '#FFFCF6',
+        modalFadeRgba: 'rgba(255, 252, 246, 0.86)',
+        modalRadius: 'rounded-[28px]',
+        modalBorder: '2.5px solid #3E3A39',
+        modalShadow: 'none',
+        headerBg: '#F6F1E7',
         fontClass: '',
-        primaryText: '#000000',
-        secondaryText: '#3F3F46',
-        mutedText: '#71717A',
-        accentColor: brandColor,
-        closeBg: '#FEF08A',
-        closeBorder: '2px solid #000000',
-        closeColor: '#000000',
-        statsRadius: 'rounded-2xl',
+        primaryText: '#3E3A39',
+        secondaryText: '#7A736D',
+        mutedText: '#8F8881',
+        accentColor: '#3E3A39',
+        closeBg: '#FCEBC0',
+        closeBorder: '2px solid #3E3A39',
+        closeColor: '#3E3A39',
+        statsRadius: 'rounded-[22px]',
         statsBg: '#FFFFFF',
-        statsBorder: '2px solid #000000',
-        statsDivider: 'rgba(0, 0, 0, 0.15)',
-        statsShadow: '3px 3px 0px #000000',
-        cardRadius: 'rounded-2xl',
+        statsBorder: '2.5px solid #3E3A39',
+        statsDivider: 'rgba(62, 58, 57, 0.16)',
+        statsShadow: 'none',
+        cardRadius: 'rounded-[22px]',
         cardBg: '#FFFFFF',
-        cardBorder: '2px solid #000000',
-        cardShadow: '3px 3px 0px #000000',
-        chevronColor: '#000000',
-        summaryBorder: '#000000',
-        timelineBorder: '#000000',
-        coverRadius: 'rounded-2xl',
+        cardBorder: '2.5px solid #3E3A39',
+        cardShadow: 'none',
+        chevronColor: '#3E3A39',
+        summaryBorder: '#3E3A39',
+        timelineBorder: '#3E3A39',
+        coverRadius: 'rounded-[22px]',
       }
     : isFilm
     ? {
@@ -623,7 +655,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
         initial={{ opacity: 0, scale: 0.92, y: 24 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.92, y: 24 }}
-        className={`relative w-full max-w-[440px] max-h-[88vh] flex flex-col overflow-hidden ${t.modalRadius} ${t.fontClass}`}
+        className={`relative w-[94%] max-w-[460px] max-h-[90vh] flex flex-col overflow-hidden ${t.modalRadius} ${t.fontClass} ${isNotebook ? 'notebook-grid-bg' : ''}`}
         style={{
           backgroundColor: t.modalBg,
           border: t.modalBorder,
@@ -696,7 +728,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
               backgroundColor: t.closeBg,
               border: t.closeBorder,
               color: t.closeColor,
-              boxShadow: isPop ? '2px 2px 0px #000000' : undefined,
+              boxShadow: isNotebook ? '2px 2px 0px #4A3B32' : undefined,
             }}
             aria-label="關閉"
           >
@@ -714,14 +746,17 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
             <div className="flex flex-col relative">
               {/* Subtle corner sparkle for sapphire */}
               {isSapphire && (
-                <div className="pointer-events-none absolute top-44 right-6 z-20 opacity-45" style={{ color: '#3B82F6' }}>
+                <div
+                  className={`pointer-events-none absolute ${profile?.profileBg ? 'top-36' : 'top-28'} right-6 z-20 opacity-45`}
+                  style={{ color: '#3B82F6' }}
+                >
                   <Sparkles size={16} />
                 </div>
               )}
 
               {/* Header / Topographic Art Background */}
               <div
-                className="h-44 w-full relative overflow-hidden group/bg shrink-0"
+                className={`${profile?.profileBg ? 'h-36' : 'h-28'} w-full relative overflow-hidden group/bg shrink-0`}
                 style={{ background: t.headerBg }}
               >
                 {/* Actual Background Image */}
@@ -800,11 +835,11 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
               </div>
 
               {/* Avatar & Basic Info */}
-              <div className="px-7 pb-8 flex flex-col items-center -mt-20 relative z-10 text-center">
+              <div className="px-6 pb-8 flex flex-col items-center -mt-14 relative z-10 text-center">
                 {/* Theme-Specific Avatar Frame */}
                 {isFilm ? (
                   <div
-                    className="w-28 h-28 rounded-xl overflow-hidden mb-4 p-1.5"
+                    className="w-24 h-24 rounded-xl overflow-hidden mb-3 p-1.5"
                     style={{
                       backgroundColor: '#FFFFFF',
                       border: '1px solid #DFD8CC',
@@ -820,7 +855,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                   </div>
                 ) : isY2k ? (
                   <div
-                    className="w-28 h-28 rounded-2xl overflow-hidden mb-4 p-1"
+                    className="w-24 h-24 rounded-2xl overflow-hidden mb-3 p-1"
                     style={{
                       background: 'linear-gradient(135deg, #FFFFFF 0%, #E2E8F0 100%)',
                       border: '2px solid #94A3B8',
@@ -836,11 +871,11 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                   </div>
                 ) : isPop ? (
                   <div
-                    className="w-28 h-28 rounded-full overflow-hidden mb-4 p-1"
+                    className="w-24 h-24 rounded-full overflow-hidden mb-3 p-1"
                     style={{
                       backgroundColor: '#FFFFFF',
-                      border: '2.5px solid #000000',
-                      boxShadow: '3px 3px 0px #000000',
+                      border: '2.5px solid #3E3A39',
+                      boxShadow: 'none',
                     }}
                   >
                     <img 
@@ -852,7 +887,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                   </div>
                 ) : isSapphire ? (
                   <div
-                    className="w-28 h-28 rounded-full overflow-hidden mb-4 p-[3px]"
+                    className="w-24 h-24 rounded-full overflow-hidden mb-3 p-[3px]"
                     style={{
                       background: 'linear-gradient(135deg, #DBEAFE 0%, #60A5FA 45%, #EFF6FF 70%, #1D5FD6 100%)',
                       boxShadow: '0 8px 24px rgba(29, 95, 214, 0.24)',
@@ -869,7 +904,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                   </div>
                 ) : isMidnight ? (
                   <div
-                    className="w-28 h-28 rounded-full overflow-hidden mb-4 p-1"
+                    className="w-24 h-24 rounded-full overflow-hidden mb-3 p-1"
                     style={{
                       backgroundColor: '#1E293B',
                       border: '2.5px solid rgba(251, 191, 36, 0.65)',
@@ -885,7 +920,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                   </div>
                 ) : isHanddrawn ? (
                   <div
-                    className="w-28 h-28 rounded-full overflow-hidden mb-4 p-1"
+                    className="w-24 h-24 rounded-full overflow-hidden mb-3 p-1"
                     style={{
                       backgroundColor: '#FFFDF9',
                       border: '2.5px solid #4B3F35',
@@ -899,9 +934,32 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                       referrerPolicy="no-referrer"
                     />
                   </div>
+                ) : isNotebook ? (
+                  <div className="relative mb-3">
+                    <div
+                      aria-hidden="true"
+                      className="notebook-washi-tape absolute -top-2 left-1/2 -translate-x-1/2 w-10 h-3 rounded-[2px] -rotate-2 z-20 pointer-events-none"
+                      style={{ backgroundColor: `rgba(${brandColorRGB}, 0.65)` }}
+                    />
+                    <div
+                      className="w-24 h-24 rounded-full overflow-hidden p-1"
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        border: '2.5px solid #4A3B32',
+                        boxShadow: '3px 3px 0px #4A3B32',
+                      }}
+                    >
+                      <img 
+                        src={profile?.photoURL || initialAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${memberId}`} 
+                        alt={profile?.displayName} 
+                        className="w-full h-full object-cover rounded-full"
+                        referrerPolicy="no-referrer"
+                      />
+                    </div>
+                  </div>
                 ) : isHipster ? (
                   <div
-                    className="w-28 h-28 rounded-full overflow-hidden mb-4 p-1"
+                    className="w-24 h-24 rounded-full overflow-hidden mb-3 p-1"
                     style={{
                       backgroundColor: '#FFFFFF',
                       border: '1.5px solid #D6D3D1',
@@ -917,7 +975,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                   </div>
                 ) : (
                   <div
-                    className="w-28 h-28 rounded-full overflow-hidden mb-4 p-1"
+                    className="w-24 h-24 rounded-full overflow-hidden mb-3 p-1"
                     style={{
                       backgroundColor: '#FFFFFF',
                       border: '4px solid #FFFFFF',
@@ -956,15 +1014,17 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                               ? 'rounded-lg'
                               : isHanddrawn
                               ? 'rounded-xl'
+                              : isNotebook
+                              ? 'rounded-full'
                               : 'rounded-lg'
                           }`}
                           style={
                             isPop
                               ? {
                                   backgroundColor: popPastels[i % popPastels.length],
-                                  color: '#000000',
-                                  border: '1.5px solid #000000',
-                                  boxShadow: '1.5px 1.5px 0px #000000',
+                                  color: '#3E3A39',
+                                  border: '1.5px solid #3E3A39',
+                                  boxShadow: 'none',
                                 }
                               : isFilm
                               ? {
@@ -995,6 +1055,13 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                                   backgroundColor: '#FFFDF9',
                                   color: '#4B3F35',
                                   border: '1.5px solid #4B3F35',
+                                }
+                              : isNotebook
+                              ? {
+                                  backgroundColor: notebookPastels[i % notebookPastels.length],
+                                  color: '#4A3B32',
+                                  border: '1.5px solid #4A3B32',
+                                  boxShadow: '1.5px 1.5px 0px #4A3B32',
                                 }
                               : isHipster
                               ? {
@@ -1109,6 +1176,26 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                           </div>
                         </div>
                       </div>
+                    ) : isNotebook ? (
+                      <div className="relative px-1 mt-1.5 max-w-[85%]">
+                        <div
+                          aria-hidden="true"
+                          className="notebook-washi-tape absolute -top-2 left-1/2 -translate-x-1/2 w-12 h-3 rounded-[2px] -rotate-1 z-10 pointer-events-none"
+                          style={{ backgroundColor: `rgba(${brandColorRGB}, 0.62)` }}
+                        />
+                        <div
+                          className="relative px-5 py-2.5 rounded-2xl"
+                          style={{
+                            backgroundColor: '#FFFFFF',
+                            border: '2px solid #4A3B32',
+                            boxShadow: '2px 2px 0px #4A3B32',
+                          }}
+                        >
+                          <p className="text-[12px] leading-snug font-bold text-center tracking-wide" style={{ color: '#4A3B32' }}>
+                            “{profile!.motto}”
+                          </p>
+                        </div>
+                      </div>
                     ) : isHipster ? (
                       <div className="flex flex-col items-center gap-1.5 py-1">
                         <div className="w-5 h-[1px]" style={{ backgroundColor: '#D6D3D1' }} />
@@ -1145,12 +1232,12 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                       <div
                         className="px-4 py-1.5 rounded-full flex items-center justify-center"
                         style={{
-                          backgroundColor: '#FEF08A',
-                          border: '2px solid #000000',
-                          boxShadow: '2px 2px 0px #000000',
+                          backgroundColor: '#FCEBC0',
+                          border: '2px solid #3E3A39',
+                          boxShadow: 'none',
                         }}
                       >
-                        <p className="text-[12px] font-black" style={{ color: '#000000' }}>
+                        <p className="text-[12px] font-black" style={{ color: '#3E3A39' }}>
                           {profile!.motto}
                         </p>
                       </div>
@@ -1211,7 +1298,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                         <button 
                           key={trip.id}
                           onClick={() => handleShowSummary(trip)}
-                          className={`w-full text-left block p-4 transition-all active:scale-[0.98] ${t.cardRadius}`}
+                          className={`w-full text-left block p-3.5 transition-all active:scale-[0.98] ${t.cardRadius}`}
                           style={{
                             backgroundColor: t.cardBg,
                             border: t.cardBorder,
@@ -1249,42 +1336,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
           )}
         </div>
 
-        {/* Footer decoration (pinned cleanly outside scroll area so cards are never clipped) */}
-        {isFilm ? (
-          <div
-            className="h-2 w-full flex items-center justify-between px-3 shrink-0"
-            style={{ backgroundColor: '#2D2620' }}
-          >
-            {Array.from({ length: 16 }).map((_, i) => (
-              <span
-                key={i}
-                className="w-1.5 h-1 rounded-[1px]"
-                style={{ backgroundColor: '#FBF8F3', opacity: 0.88 }}
-              />
-            ))}
-          </div>
-        ) : (
-          <div
-            className="h-1.5 w-full shrink-0"
-            style={
-              isHanddrawn
-                ? { backgroundColor: '#4B3F35' }
-                : isPop
-                ? { backgroundColor: '#000000' }
-                : isY2k
-                ? { background: 'linear-gradient(90deg, #DBEAFE 0%, #E9D5FF 55%, #E2E8F0 100%)', borderTop: '1px solid #94A3B8' }
-                : isSapphire
-                ? { background: 'linear-gradient(90deg, #60A5FA 0%, #1D5FD6 100%)' }
-                : isMidnight
-                ? { background: 'linear-gradient(90deg, rgba(251, 191, 36, 0.55) 0%, rgba(96, 165, 250, 0.55) 100%)' }
-                : isHipster
-                ? { backgroundColor: '#D6D3D1' }
-                : { backgroundColor: brandColor }
-            }
-          />
-        )}
-
-        {/* Trip Summary Overlay - Full 8-Theme Support */}
+        {/* Trip Summary Overlay - Full 9-Theme Support */}
         <AnimatePresence>
           {selectedTripSummary && (
             <motion.div 
@@ -1292,7 +1344,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 26, stiffness: 220 }}
-              className={`absolute inset-0 z-50 flex flex-col ${t.fontClass}`}
+              className={`absolute inset-0 z-50 flex flex-col ${t.fontClass} ${isNotebook ? 'notebook-grid-bg' : ''}`}
               style={{
                 backgroundColor: t.modalBg,
                 color: t.primaryText,
@@ -1317,7 +1369,11 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
               <div
                 className="py-3 px-5 flex items-center justify-between shrink-0"
                 style={{
-                  borderBottom: isPop ? '2px solid #000000' : `1px solid ${t.summaryBorder}`,
+                  borderBottom: isPop
+                    ? '2px solid #3E3A39'
+                    : isNotebook
+                    ? '2px dashed rgba(74, 59, 50, 0.25)'
+                    : `1px solid ${t.summaryBorder}`,
                   background: isY2k ? 'linear-gradient(90deg, #DBEAFE 0%, #E9D5FF 55%, #E2E8F0 100%)' : undefined,
                 }}
               >
@@ -1349,7 +1405,9 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                       className={`relative h-40 ${t.coverRadius} overflow-hidden`}
                       style={{
                         border: isPop
-                          ? '2px solid #000000'
+                          ? '2.5px solid #3E3A39'
+                          : isNotebook
+                          ? '2px solid #4A3B32'
                           : isHanddrawn
                           ? '1.5px solid #4B3F35'
                           : isFilm
@@ -1357,7 +1415,9 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                           : isY2k
                           ? '1.5px solid #94A3B8'
                           : undefined,
-                        boxShadow: isPop ? '3px 3px 0px #000000' : undefined,
+                        boxShadow: isNotebook
+                          ? '3px 3px 0px #4A3B32'
+                          : undefined,
                       }}
                     >
                       <TripCoverImage
@@ -1386,7 +1446,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                           return acc;
                         }, {}))
                         .sort((a, b) => a[0].localeCompare(b[0]))
-                        .map(([date, events]: [string, ScheduleEvent[]]) => {
+                        .map(([date, events]: [string, ScheduleEvent[]], dateIdx: number) => {
                           const sortedDayEvents = [...events].sort((a, b) => {
                             if (a.time && !b.time) return -1;
                             if (!a.time && b.time) return 1;
@@ -1397,15 +1457,27 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                           return (
                             <div
                               key={date}
-                              className="relative pl-6 border-l-2 space-y-3.5"
+                              className={`relative pl-6 border-l-2 space-y-3.5 ${isNotebook ? 'border-dashed' : ''}`}
                               style={{ borderColor: t.timelineBorder }}
                             >
                               <div
-                                className="absolute -left-[9px] top-0 w-4 h-4 rounded-full border-4"
-                                style={{
-                                  borderColor: t.accentColor,
-                                  backgroundColor: t.modalBg,
-                                }}
+                                className={`absolute -left-[9px] top-0 w-4 h-4 rounded-full ${isNotebook || isPop ? 'border-2' : 'border-4'}`}
+                                style={
+                                  isNotebook
+                                    ? {
+                                        borderColor: '#4A3B32',
+                                        backgroundColor: ['#F29CB0', '#F2C96B', '#8EC5E8', '#8FD0B2'][dateIdx % 4],
+                                      }
+                                    : isPop
+                                    ? {
+                                        borderColor: '#3E3A39',
+                                        backgroundColor: ['#F2A497', '#F6D27A', '#A8D3E6', '#B9DAA5'][dateIdx % 4],
+                                      }
+                                    : {
+                                        borderColor: t.accentColor,
+                                        backgroundColor: t.modalBg,
+                                      }
+                                }
                               />
                               <div
                                 className={`text-[10px] font-black uppercase tracking-widest mb-1.5 ${isFilm ? 'font-mono' : ''}`}

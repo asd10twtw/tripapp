@@ -333,6 +333,7 @@ const App: React.FC = () => {
       'minimalist',
       'hipster',
       'handdrawn',
+      'notebook',
       'midnight',
       'sapphire',
       'y2k',
@@ -365,22 +366,37 @@ const App: React.FC = () => {
           : themeMode === 'y2k'
           ? '#ECEFF9'
           : themeMode === 'pop'
-          ? '#FFFDF7'
+          ? '#FFFCF6'
           : themeMode === 'film'
           ? '#EAE5DC'
           : themeMode === 'sapphire'
           ? '#DCE8FF'
           : themeMode === 'handdrawn'
           ? '#FCFBF7'
+          : themeMode === 'notebook'
+          ? '#FAF7EE'
           : '#F7F7F5';
       document.documentElement.style.setProperty('--bg-color', bgColor);
 
       const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-      const textColor = brightness > 155 ? '#1E293B' : '#FFFFFF';
+      const textColor =
+        themeMode === 'notebook'
+          ? '#4A3B32'
+          : themeMode === 'pop'
+          ? '#3E3A39'
+          : brightness > 155
+          ? '#1E293B'
+          : '#FFFFFF';
       document.documentElement.style.setProperty('--brand-text', textColor);
     } else {
-      document.documentElement.style.setProperty('--brand-color', '#3D74B6');
-      document.documentElement.style.setProperty('--brand-color-rgb', '61, 116, 182');
+      document.documentElement.style.setProperty(
+        '--brand-color',
+        themeMode === 'notebook' ? '#F29CB0' : themeMode === 'pop' ? '#F2A497' : '#3D74B6'
+      );
+      document.documentElement.style.setProperty(
+        '--brand-color-rgb',
+        themeMode === 'notebook' ? '242, 156, 176' : themeMode === 'pop' ? '242, 164, 151' : '61, 116, 182'
+      );
       const fallbackBg =
         themeMode === 'hipster'
           ? 'rgba(61, 116, 182, 0.05)'
@@ -389,16 +405,21 @@ const App: React.FC = () => {
           : themeMode === 'y2k'
           ? '#ECEFF9'
           : themeMode === 'pop'
-          ? '#FFFDF7'
+          ? '#FFFCF6'
           : themeMode === 'film'
           ? '#EAE5DC'
           : themeMode === 'sapphire'
           ? '#DCE8FF'
           : themeMode === 'handdrawn'
           ? '#FCFBF7'
+          : themeMode === 'notebook'
+          ? '#FAF7EE'
           : '#F7F7F5';
       document.documentElement.style.setProperty('--bg-color', fallbackBg);
-      document.documentElement.style.setProperty('--brand-text', '#FFFFFF');
+      document.documentElement.style.setProperty(
+        '--brand-text',
+        themeMode === 'notebook' ? '#4A3B32' : themeMode === 'pop' ? '#3E3A39' : '#FFFFFF'
+      );
     }
 
     // Apply global theme class (deprecated themes are automatically mapped/cleaned)
@@ -407,6 +428,7 @@ const App: React.FC = () => {
       'theme-minimalist',
       'theme-hipster',
       'theme-handdrawn',
+      'theme-notebook',
       'theme-scrapbook',
       'theme-midnight',
       'theme-matcha',
@@ -616,7 +638,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className={`h-screen w-full max-w-md mx-auto flex flex-col relative overflow-hidden transition-colors duration-500 ${getThemeBg()} ${user.profileTheme === 'handdrawn' ? 'font-handdrawn' : user.profileTheme === 'hipster' ? 'font-hipster' : 'font-sans'}`}>
+    <div className={`h-screen w-full max-w-md mx-auto flex flex-col relative overflow-hidden transition-colors duration-500 ${getThemeBg()} ${user.profileTheme === 'handdrawn' ? 'font-handdrawn' : user.profileTheme === 'notebook' ? 'font-notebook' : user.profileTheme === 'hipster' ? 'font-hipster' : 'font-sans'}`}>
       <BackgroundDoodles user={user} />
       
       <div className="flex-1 min-h-0 overflow-hidden relative flex flex-col">

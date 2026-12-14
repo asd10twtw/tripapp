@@ -19,6 +19,7 @@ export type ProfileTheme =
   | 'minimalist'
   | 'hipster'
   | 'handdrawn'
+  | 'notebook'
   | 'midnight'
   | 'sapphire'
   | 'y2k'

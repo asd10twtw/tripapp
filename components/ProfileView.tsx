@@ -98,48 +98,58 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
           if (!isCompleted) return 0;
 
           let tripTotalShare = 0;
-          
-          // Fetch the latest exchange rates from trip settings
-          const settingsSnap = await getDoc(doc(db, 'trips', trip.id, 'config', 'settings'));
-          const exchangeRate = settingsSnap.exists() ? Number(settingsSnap.data().exchangeRate || 0.0245) : 0.0245;
-          const jpyRate = settingsSnap.exists() ? Number(settingsSnap.data().jpyRate || 0.21) : 0.21;
 
           const expensesSnap = await getDocs(collection(db, 'trips', trip.id, 'expenses'));
           
-          // Mimic ExpenseView getMyCategoryData logic
+          // Sync with ExpenseView: always use amountTWD and proportional customSplits ratio across all currencies
           const myUid = user.uid;
-          expensesSnap.forEach(doc => {
-            const exp = doc.data() as Expense;
+          expensesSnap.forEach(docSnap => {
+            const exp = docSnap.data() as Expense;
             
             // Normalize participant IDs (handle legacy 'm2' mapping)
             const splitIds = (exp.splitWithIds || []).map(id => id === 'm2' ? myUid : id);
             
             if (splitIds.includes(myUid)) {
               let myShare = 0;
-              let currentTWD = 0;
-              
-              if (exp.currency === 'KRW') currentTWD = Math.round(exp.amountKRW * exchangeRate);
-              else if (exp.currency === 'JPY') currentTWD = Math.round((exp.amountJPY || 0) * jpyRate);
-              else currentTWD = exp.amountTWD;
+              const currentTWD = Number(exp.amountTWD) || 0;
+
+              let rawAmount = exp.amount;
+              if (rawAmount === undefined) {
+                if (exp.currency === 'TWD') {
+                  rawAmount = exp.amountTWD ?? 0;
+                } else if (exp.currency === 'JPY') {
+                  rawAmount = exp.amountJPY ?? exp.amountTWD ?? 0;
+                } else if (exp.currency === 'KRW') {
+                  rawAmount = exp.amountKRW ?? exp.amountTWD ?? 0;
+                } else if (exp.amountKRW !== undefined) {
+                  rawAmount = exp.amountKRW;
+                } else if (exp.amountJPY !== undefined) {
+                  rawAmount = exp.amountJPY;
+                } else {
+                  rawAmount = exp.amountTWD ?? 0;
+                }
+              }
+              const numericRawAmount = Number(rawAmount) || 0;
               
               // Handle custom splits or simple split
-              if (exp.customSplits) {
+              if (exp.customSplits && Object.keys(exp.customSplits).length > 0) {
                 // Normalize customSplits keys
                 const normalizedSplits: Record<string, number> = {};
                 Object.entries(exp.customSplits).forEach(([id, val]) => {
-                  normalizedSplits[id === 'm2' ? myUid : id] = val;
+                  normalizedSplits[id === 'm2' ? myUid : id] = Number(val) || 0;
                 });
 
                 if (normalizedSplits[myUid] !== undefined) {
-                  if (exp.currency === 'KRW') myShare = normalizedSplits[myUid] * exchangeRate;
-                  else if (exp.currency === 'JPY') myShare = normalizedSplits[myUid] * jpyRate;
-                  else myShare = normalizedSplits[myUid];
+                  const ratio = numericRawAmount > 0 ? (currentTWD / numericRawAmount) : 1;
+                  myShare = normalizedSplits[myUid] * ratio;
                 }
               } else {
                 myShare = splitIds.length > 0 ? currentTWD / splitIds.length : 0;
               }
               
-              tripTotalShare += myShare;
+              if (Number.isFinite(myShare)) {
+                tripTotalShare += myShare;
+              }
             }
           });
           
@@ -278,6 +288,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
       { name: '蜂蜜芥末', value: '#C68B2C' },
       { name: '森林豆綠', value: '#5E8B62' },
     ],
+    notebook: [
+      { name: '草莓粉', value: '#F29CB0' },
+      { name: '奶油黃', value: '#F2C96B' },
+      { name: '蘇打藍', value: '#8EC5E8' },
+      { name: '薄荷綠', value: '#8FD0B2' },
+    ],
     midnight: [
       { name: '香檳金', value: '#EAB308' },
       { name: '星光冰藍', value: '#60A5FA' },
@@ -297,10 +313,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
       { name: '薄荷蘇打', value: '#10B981' },
     ],
     pop: [
-      { name: '活力珊瑚', value: '#F43F5E' },
-      { name: '電光天藍', value: '#0284C7' },
-      { name: '青檸綠', value: '#16A34A' },
-      { name: '芥末亮黃', value: '#CA8A04' },
+      { name: '珊瑚粉', value: '#F2A497' },
+      { name: '山吹黃', value: '#F6D27A' },
+      { name: '水色', value: '#A8D3E6' },
+      { name: '若竹綠', value: '#B9DAA5' },
     ],
     film: [
       { name: '底片焦糖褐', value: '#6B5344' },
@@ -360,6 +376,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
       previewAccent2: '#D9777F',
     },
     {
+      id: 'notebook',
+      name: '方格手帳',
+      subtitle: '方格貼紙',
+      icon: '📔',
+      defaultColor: THEME_COLOR_PALETTES.notebook[0].value,
+      previewBg: 'linear-gradient(to right, rgba(176,162,138,0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(176,162,138,0.28) 1px, transparent 1px), #FAF7EE',
+      previewCard: '#FFFFFF',
+      previewBorder: '#4A3B32',
+      previewAccent: '#F29CB0',
+      previewAccent2: '#F2C96B',
+    },
+    {
       id: 'midnight',
       name: '午夜星光',
       subtitle: '深色護眼',
@@ -398,15 +426,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
     },
     {
       id: 'pop',
-      name: '韓系潮牌貼紙',
-      subtitle: '輕波普撞色',
-      icon: '🎨',
+      name: '日系繪本',
+      subtitle: '和紙墨線平塗',
+      icon: '📖',
       defaultColor: THEME_COLOR_PALETTES.pop[0].value,
-      previewBg: '#FFFDF7',
+      previewBg: '#FFFCF6',
       previewCard: '#FFFFFF',
-      previewBorder: '#18181B',
-      previewAccent: '#F43F5E',
-      previewAccent2: '#CA8A04',
+      previewBorder: '#3E3A39',
+      previewAccent: '#F2A497',
+      previewAccent2: '#F6D27A',
     },
     {
       id: 'film',
@@ -442,6 +470,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
       'theme-minimalist',
       'theme-hipster',
       'theme-handdrawn',
+      'theme-notebook',
       'theme-scrapbook',
       'theme-midnight',
       'theme-matcha',
@@ -461,6 +490,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
     const b = parseInt(hex.substring(4, 6), 16);
     document.documentElement.style.setProperty('--brand-color', defaultColor);
     document.documentElement.style.setProperty('--brand-color-rgb', `${r}, ${g}, ${b}`);
+    if (themeId === 'notebook') {
+      document.documentElement.style.setProperty('--brand-text', '#4A3B32');
+    } else if (themeId === 'pop') {
+      document.documentElement.style.setProperty('--brand-text', '#3E3A39');
+    }
 
     const updates: any = { 
       profileTheme: themeId,
@@ -491,6 +525,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
           font: 'font-handdrawn',
           accent: '',
           badge: 'bg-[#FDFCF8] border border-[#4B3F35]/10 rounded-none px-2 py-0.5 text-[9px]',
+          brandColor: 'var(--brand-color)'
+        };
+      case 'notebook':
+        return {
+          container: 'bg-transparent',
+          header: 'bg-transparent border-b border-dashed border-[#4A3B32]/20',
+          card: 'bg-white rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32]',
+          font: 'font-notebook',
+          accent: 'text-[#8B7768]',
+          badge: 'bg-[#FAF7EE] text-[#4A3B32] border-[1.5px] border-[#4A3B32] rounded-lg px-2 py-0.5 text-[9px]',
           brandColor: 'var(--brand-color)'
         };
       case 'midnight':
@@ -526,12 +570,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
       case 'pop':
         return {
           container: 'bg-transparent',
-          header: 'bg-transparent border-b border-zinc-900/15',
-          card: 'bg-white rounded-[12px] border-[1.5px] border-zinc-900',
+          header: 'bg-transparent border-b border-[#3E3A39]/15',
+          card: 'bg-white rounded-[22px] border-[2.5px] border-[#3E3A39]',
           font: 'font-sans',
-          accent: 'text-zinc-600',
-          badge: 'bg-[#FACC15] text-zinc-900 border border-zinc-900 rounded-md px-2 py-0.5 text-[9px] font-black',
-          brandColor: '#FF6B4A'
+          accent: 'text-[#7A736D]',
+          badge: 'bg-[#FCEBC0] text-[#3E3A39] border-[1.5px] border-[#3E3A39] rounded-full px-2 py-0.5 text-[9px] font-black',
+          brandColor: '#F2A497'
         };
       case 'film':
         return {
@@ -637,6 +681,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
   const isY2k = activeThemeId === 'y2k';
   const isPop = activeThemeId === 'pop';
   const isSapphire = activeThemeId === 'sapphire';
+  const isNotebook = activeThemeId === 'notebook';
 
   const profileCardStyle: React.CSSProperties | undefined = isFilm
     ? {
@@ -653,8 +698,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
     : isPop
     ? {
         backgroundColor: '#FFFFFF',
-        border: '1.5px solid #18181B',
-        boxShadow: '3px 3px 0 #18181B',
+        border: '2.5px solid #3E3A39',
+        boxShadow: 'none',
+      }
+    : isNotebook
+    ? {
+        backgroundColor: '#FFFFFF',
+        border: '2px solid #4A3B32',
+        boxShadow: '3px 3px 0px #4A3B32',
       }
     : isSapphire
     ? {
@@ -685,8 +736,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
     : isPop
     ? {
         backgroundColor: '#FFFFFF',
-        border: '1.5px solid #18181B',
-        boxShadow: '3px 3px 0 #18181B',
+        border: '2.5px solid #3E3A39',
+        boxShadow: 'none',
+      }
+    : isNotebook
+    ? {
+        backgroundColor: '#FFFFFF',
+        border: '2px solid #4A3B32',
+        boxShadow: '3px 3px 0px #4A3B32',
       }
     : isSapphire
     ? {
@@ -709,7 +766,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
     : isY2k
     ? 'rgba(148, 163, 184, 0.4)'
     : isPop
-    ? 'rgba(24, 24, 27, 0.15)'
+    ? 'rgba(62, 58, 57, 0.16)'
+    : isNotebook
+    ? 'rgba(74, 59, 50, 0.2)'
     : isSapphire
     ? 'rgba(59, 130, 246, 0.14)'
     : undefined;
@@ -723,15 +782,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
           className={`relative transition-all duration-500 ${
             user.profileTheme === 'handdrawn' ? 'bg-white border-2 border-[#4B3F35] rotate-[0.5deg] p-6 pb-8 shadow-[8px_8px_0_0_rgba(75,63,53,0.05)]' : 
             user.profileTheme === 'hipster' ? 'rounded-none border border-stone-200 !p-8 bg-white shadow-sm' :
+            isNotebook ? 'rounded-2xl p-6 pt-7 overflow-visible' :
             isFilm ? 'rounded-xl overflow-hidden' :
             isY2k ? 'rounded-lg overflow-hidden' :
-            isPop ? 'rounded-[16px] p-5' :
+            isPop ? 'rounded-[22px] p-5' :
             isSapphire ? 'rounded-[28px] p-6 backdrop-blur-md overflow-hidden' :
             isMidnight ? 'rounded-[28px] p-6 backdrop-blur-md overflow-hidden' :
             'bg-white rounded-[40px] p-6 shadow-soft border border-slate-50'
           }`}
           style={profileCardStyle}
         >
+          {/* Notebook Centered Diagonal Washi Tape */}
+          {isNotebook && (
+            <div
+              className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-4.5 rounded-[3px] notebook-washi-tape rotate-[-1.5deg] z-20 pointer-events-none"
+              style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.65)' }}
+            />
+          )}
           {/* Film 35mm Top Sprocket Strip */}
           {isFilm && (
             <div className="h-2 w-full bg-[#23201E] px-2 flex items-center justify-between">
@@ -850,6 +917,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                     ? 'w-36 h-auto aspect-[3/4] rounded-none border-[1.5px] border-[#4B3F35]/10 p-2 pb-6 bg-white shadow-[4px_4px_15px_rgba(0,0,0,0.05)] rotate-[-2deg]'
                     : user.profileTheme === 'hipster'
                     ? 'w-28 h-28 rounded-none border-2 border-stone-800 p-0.5 bg-white shadow-[6px_6px_0_0_rgba(28,25,23,0.05)]'
+                    : isNotebook
+                    ? 'w-20 h-20 rounded-2xl p-1'
                     : isFilm
                     ? 'w-20 h-20 rounded-[4px] p-1 shadow-sm'
                     : isY2k
@@ -863,12 +932,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                     : 'w-20 h-20 rounded-3xl p-0.5 bg-gradient-to-br from-sky-100 to-indigo-100 shadow-inner'
                 }`}
                 style={
-                  isFilm
+                  isNotebook
+                    ? { backgroundColor: '#FAF7EE', border: '2px solid #4A3B32', boxShadow: '2.5px 2.5px 0px #4A3B32' }
+                    : isFilm
                     ? { backgroundColor: '#FFFFFF', border: '1px solid rgba(35, 32, 30, 0.32)' }
                     : isY2k
                     ? { backgroundColor: '#F4F6FC', border: '1.5px solid #94A3B8', boxShadow: '2px 2px 0 rgba(100,116,139,0.2)' }
                     : isPop
-                    ? { backgroundColor: '#FFFFFF', border: '2px solid #18181B', boxShadow: '2px 2px 0 #18181B' }
+                    ? { backgroundColor: '#FFFCF6', border: '2.5px solid #3E3A39', boxShadow: 'none' }
                     : isSapphire
                     ? { background: 'linear-gradient(135deg, #93C5FD, #1D5FD6, #60A5FA)', boxShadow: '0 0 14px rgba(29, 95, 214, 0.28)' }
                     : isMidnight
@@ -882,6 +953,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   className={`${
                     user.profileTheme === 'handdrawn' ? 'w-full h-full object-cover border border-[#4B3F35]/5' : 
                     user.profileTheme === 'hipster' ? 'w-full h-full object-cover grayscale-[0.2] contrast-[1.1]' :
+                    isNotebook ? 'w-full h-full object-cover rounded-xl' :
                     isFilm ? 'w-full h-full object-cover rounded-[2px] sepia-[0.08] contrast-[1.03]' :
                     isY2k ? 'w-full h-full object-cover rounded-[5px]' :
                     isPop || isSapphire || isMidnight ? 'w-full h-full object-cover rounded-full' :
@@ -892,17 +964,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
               </div>
               <button 
                 onClick={() => setIsEditingProfile(true)}
-                className={`absolute p-1.5 shadow-lg text-white active:scale-95 transition-all z-30 ${
-                  user.profileTheme === 'handdrawn' ? '-bottom-1 -right-1 rounded-none border-2 border-white' : 
-                  user.profileTheme === 'hipster' ? 'bottom-2 -right-2 bg-stone-700 rounded-none border-2 !border-stone-100 p-2' :
-                  isPop ? '-bottom-1 -right-1 rounded-full border-[1.5px] border-zinc-900' :
-                  isMidnight ? '-bottom-1 -right-1 rounded-full border-2' :
-                  '-bottom-1 -right-1 rounded-full border-2 border-white'
+                className={`absolute p-1.5 active:scale-95 transition-all z-30 ${
+                  user.profileTheme === 'handdrawn' ? '-bottom-1 -right-1 rounded-none border-2 border-white text-white shadow-lg' : 
+                  user.profileTheme === 'hipster' ? 'bottom-2 -right-2 bg-stone-700 rounded-none border-2 !border-stone-100 p-2 text-white shadow-lg' :
+                  isNotebook ? '-bottom-1 -right-1 rounded-full border-2 text-[#4A3B32]' :
+                  isPop ? '-bottom-1 -right-1 rounded-full border-2 text-[#3E3A39]' :
+                  isMidnight ? '-bottom-1 -right-1 rounded-full border-2 text-white shadow-lg' :
+                  '-bottom-1 -right-1 rounded-full border-2 border-white text-white shadow-lg'
                 }`} 
                 style={{
                   backgroundColor: user.profileTheme === 'handdrawn' ? '#4B3F35' : (user.profileTheme === 'hipster' ? undefined : 'var(--brand-color)'),
-                  borderColor: isMidnight ? '#1E293B' : isPop ? '#18181B' : undefined,
-                  boxShadow: isPop ? '1.5px 1.5px 0 #18181B' : undefined,
+                  borderColor: isNotebook ? '#4A3B32' : isMidnight ? '#1E293B' : isPop ? '#3E3A39' : undefined,
+                  boxShadow: isNotebook ? '1.5px 1.5px 0px #4A3B32' : isPop ? 'none' : undefined,
                 }}
               >
                 <Pencil size={user.profileTheme === 'hipster' ? 12 : 10} />
@@ -915,16 +988,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   className={`font-black tracking-tight truncate ${
                     user.profileTheme === 'handdrawn' ? 'text-xl text-[#4B3F35] font-handdrawn' : 
                     user.profileTheme === 'hipster' ? 'text-2xl text-stone-800 font-hipster uppercase tracking-[0.05em]' :
+                    isNotebook ? 'text-xl font-notebook' :
                     isFilm ? 'text-xl tracking-wide' :
                     'text-xl'
                   }`}
                   style={
                     isMidnight
                       ? { color: '#F1F5F9' }
+                      : isNotebook
+                      ? { color: '#4A3B32' }
                       : isFilm
                       ? { color: '#23201E' }
                       : isPop
-                      ? { color: '#18181B' }
+                      ? { color: '#3E3A39' }
                       : isSapphire
                       ? { color: '#0F2A66' }
                       : isY2k
@@ -950,6 +1026,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   style={
                     user.profileTheme === 'handdrawn'
                       ? { color: 'var(--brand-color)' }
+                      : isNotebook
+                      ? { color: '#8B7768' }
                       : isMidnight
                       ? { color: '#94A3B8' }
                       : isFilm
@@ -957,7 +1035,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                       : isSapphire
                       ? { color: '#4D6A9A' }
                       : isPop
-                      ? { color: '#52525B' }
+                      ? { color: '#7A736D' }
                       : user.profileTheme !== 'hipster'
                       ? { color: '#94A3B8' }
                       : undefined
@@ -978,12 +1056,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   style={
                     isMidnight
                       ? { color: '#94A3B8' }
+                      : isNotebook
+                      ? { color: '#7D685A' }
                       : isFilm
                       ? { color: '#57534E' }
                       : isSapphire
                       ? { color: '#475569' }
                       : isPop
-                      ? { color: '#3F3F46' }
+                      ? { color: '#7A736D' }
                       : user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster'
                       ? { color: '#64748B' }
                       : undefined
@@ -1000,20 +1080,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                       key={idx} 
                       className={`px-2 py-0.5 text-[9px] font-bold ${
                         user.profileTheme === 'handdrawn' ? 'bg-[#4B3F35]/5 text-[#4B3F35]/60 border border-[#4B3F35]/10' : 
+                        isNotebook ? 'rounded-lg border-[1.5px] font-bold' :
                         isFilm ? 'rounded-[3px] font-mono border' :
                         isY2k ? 'rounded-[4px] font-mono border' :
-                        isPop ? 'rounded-md border border-zinc-900 font-black' :
+                        isPop ? 'rounded-full border-[1.5px] font-black' :
                         isSapphire ? 'rounded-full border' :
                         isMidnight ? 'rounded-md border' :
                         'bg-slate-50 text-slate-400 border border-slate-100 rounded-md'
                       }`}
                       style={
-                        isFilm
+                        isNotebook
+                          ? { backgroundColor: NOTEBOOK_PASTELS[idx % NOTEBOOK_PASTELS.length], borderColor: '#4A3B32', color: '#4A3B32' }
+                          : isFilm
                           ? { backgroundColor: '#F3EFE7', borderColor: 'rgba(35,32,30,0.2)', color: '#6B5344' }
                           : isY2k
                           ? { backgroundColor: '#EEF2FF', borderColor: '#94A3B8', color: 'var(--brand-color)' }
                           : isPop
-                          ? { backgroundColor: '#FEF08A', color: '#18181B' }
+                          ? { backgroundColor: POP_ICON_BG[idx % POP_ICON_BG.length], borderColor: '#3E3A39', color: '#3E3A39' }
                           : isSapphire
                           ? { backgroundColor: 'rgba(29, 95, 214, 0.08)', borderColor: 'rgba(59, 130, 246, 0.22)', color: '#1D5FD6' }
                           : isMidnight
@@ -1043,31 +1126,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
 
       {/* Stats Grid */}
       <div className="px-6 pb-8">
-        <div className={`grid ${user.profileTheme === 'handdrawn' ? 'grid-cols-2 gap-4' : 'grid-cols-2 gap-3'}`}>
+        <div className={`grid ${user.profileTheme === 'handdrawn' ? 'grid-cols-2 gap-4' : isNotebook ? 'grid-cols-2 gap-3.5' : 'grid-cols-2 gap-3'}`}>
           <StatCard 
             index={0}
-            icon={<Award size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#E11D48' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-amber-500' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight ? '' : 'text-sky-400'} />} 
+            icon={<Award size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-amber-500' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-sky-400'} />} 
             value={trips.length} 
             label="旅行足跡" 
             theme={activeThemeId}
           />
           <StatCard 
             index={1}
-            icon={<Calendar size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#0284C7' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-rose-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight ? '' : 'text-indigo-400'} />} 
+            icon={<Calendar size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-rose-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-indigo-400'} />} 
             value={totalTravelDays} 
             label="累積旅遊天數" 
             theme={activeThemeId}
           />
           <StatCard 
             index={2}
-            icon={<MapPin size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#059669' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-sky-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight ? '' : 'text-emerald-400'} />} 
+            icon={<MapPin size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-sky-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-emerald-400'} />} 
             value={topCityStat} 
             label="最常去的城市" 
             theme={activeThemeId}
           />
           <StatCard 
             index={3}
-            icon={<Wallet size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#B45309' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-emerald-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight ? '' : 'text-rose-400'} />} 
+            icon={<Wallet size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-emerald-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-rose-400'} />} 
             value={`$${annualSpending.toLocaleString()}`} 
             label="個人年度消費" 
             theme={activeThemeId}
@@ -1081,9 +1164,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
           className={`overflow-hidden ${
             user.profileTheme === 'handdrawn' ? 'bg-white border border-[#4B3F35]/10 shadow-sm divide-y divide-[#4B3F35]/10' :
             user.profileTheme === 'hipster' ? 'bg-white border border-stone-100 shadow-sm divide-y divide-stone-50' :
+            isNotebook ? 'rounded-2xl' :
             isFilm ? 'rounded-xl' :
             isY2k ? 'rounded-lg' :
-            isPop ? 'rounded-[16px]' :
+            isPop ? 'rounded-[22px]' :
             isSapphire ? 'rounded-[24px] backdrop-blur-md' :
             isMidnight ? 'rounded-[24px] backdrop-blur-md' :
             'rounded-[24px] shadow-soft bg-white border border-slate-50 divide-y divide-slate-50'
@@ -1103,7 +1187,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
             >
               <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
                 user.profileTheme === 'hipster' ? 'rounded-full' : ''
-              }`} style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.15)', color: 'var(--brand-color)' }}>
+              }`} style={
+                isPop
+                  ? { backgroundColor: '#FCEBC0', border: '1.5px solid #3E3A39', color: '#3E3A39' }
+                  : { backgroundColor: 'rgba(var(--brand-color-rgb), 0.15)', color: 'var(--brand-color)' }
+              }>
                 <Award size={16} />
               </div>
               <div className="flex-1 text-left">
@@ -1116,7 +1204,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   style={
                     isMidnight ? { color: '#F1F5F9' } :
                     isFilm ? { color: '#23201E' } :
-                    isPop ? { color: '#18181B' } :
+                    isPop ? { color: '#3E3A39' } :
                     user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster' ? { color: '#1E293B' } : undefined
                   }
                 >頁面風格</p>
@@ -1129,6 +1217,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   style={
                     isMidnight ? { color: '#94A3B8' } :
                     isFilm ? { color: '#6B655E' } :
+                    isPop ? { color: '#7A736D' } :
                     user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster' ? { color: '#94A3B8' } : undefined
                   }
                 >切換不同的視覺主題</p>
@@ -1199,12 +1288,35 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                             style={{
                               background: theme.previewBg,
                               backgroundSize:
-                                theme.id === 'y2k' ? '10px 10px' : undefined,
+                                theme.id === 'y2k' || theme.id === 'notebook' ? '10px 10px' : undefined,
                               border: `1px solid ${theme.previewBorder}`,
                             }}
                           >
                             {/* Miniature card mockup inside thumbnail */}
-                            {theme.id === 'y2k' ? (
+                            {theme.id === 'notebook' ? (
+                              <div
+                                className="relative w-full h-8 rounded-[7px] px-1.5 py-1 flex items-center justify-between mt-0.5"
+                                style={{
+                                  background: '#FFFFFF',
+                                  border: '1.5px solid #4A3B32',
+                                  boxShadow: '2px 2px 0 #4A3B32',
+                                }}
+                              >
+                                <span
+                                  className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-6 h-2 rounded-[2px] notebook-washi-tape rotate-[-2deg]"
+                                  style={{ backgroundColor: 'rgba(242, 156, 176, 0.72)' }}
+                                />
+                                <div className="flex flex-col gap-1 w-3/5">
+                                  <span className="h-1.5 w-4/5 rounded-full bg-[#4A3B32]/80" />
+                                  <span className="h-1 w-3/5 rounded-full bg-[#8B7768]/50" />
+                                </div>
+                                <div className="flex items-center gap-0.5">
+                                  <span className="w-2 h-2 rounded-full border border-[#4A3B32] bg-[#F29CB0]" />
+                                  <span className="w-2 h-2 rounded-full border border-[#4A3B32] bg-[#F2C96B]" />
+                                  <span className="w-2 h-2 rounded-full border border-[#4A3B32] bg-[#8EC5E8]" />
+                                </div>
+                              </div>
+                            ) : theme.id === 'y2k' ? (
                               <div
                                 className="w-full h-8 rounded-[5px] overflow-hidden flex flex-col"
                                 style={{
@@ -1231,20 +1343,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                               </div>
                             ) : theme.id === 'pop' ? (
                               <div
-                                className="w-full h-8 rounded-[7px] px-1.5 py-1 flex items-center justify-between"
+                                className="w-full h-8 rounded-[10px] px-2 py-1 flex items-center justify-between"
                                 style={{
-                                  background: '#FFFFFF',
-                                  border: '1.5px solid #18181B',
-                                  boxShadow: '2px 2px 0 #18181B',
+                                  background: '#FFFCF6',
+                                  border: '2px solid #3E3A39',
+                                  boxShadow: 'none',
                                 }}
                               >
                                 <div className="flex items-center gap-1">
-                                  <span className="w-2.5 h-2.5 rounded-full border border-zinc-900 bg-[#FF6B4A]" />
-                                  <span className="w-2.5 h-2.5 rounded-full border border-zinc-900 bg-[#FACC15]" />
-                                  <span className="w-2.5 h-2.5 rounded-full border border-zinc-900 bg-[#38BDF8]" />
-                                  <span className="w-2.5 h-2.5 rounded-full border border-zinc-900 bg-[#34D399]" />
+                                  <span
+                                    className="h-3 w-6 rounded-full"
+                                    style={{ backgroundColor: '#F2A497', border: '1.5px solid #3E3A39' }}
+                                  />
+                                  <span
+                                    className="h-3 w-5 rounded-full"
+                                    style={{ backgroundColor: '#F6D27A', border: '1.5px solid #3E3A39' }}
+                                  />
                                 </div>
-                                <span className="h-1.5 w-6 rounded-full bg-zinc-900" />
+                                <span className="h-1.5 w-5 rounded-full bg-[#3E3A39]" />
                               </div>
                             ) : theme.id === 'film' ? (
                               <div
@@ -1363,7 +1479,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
               <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
                 user.profileTheme === 'hipster' ? 'rounded-full' : ''
               }`}
-              style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.15)', color: 'var(--brand-color)' }}
+              style={
+                isPop
+                  ? { backgroundColor: '#DCEFF7', border: '1.5px solid #3E3A39', color: '#3E3A39' }
+                  : { backgroundColor: 'rgba(var(--brand-color-rgb), 0.15)', color: 'var(--brand-color)' }
+              }
               >
                 <Moon size={16} />
               </div>
@@ -1377,7 +1497,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   style={
                     isMidnight ? { color: '#F1F5F9' } :
                     isFilm ? { color: '#23201E' } :
-                    isPop ? { color: '#18181B' } :
+                    isPop ? { color: '#3E3A39' } :
                     user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster' ? { color: '#1E293B' } : undefined
                   }
                 >主題顏色</p>
@@ -1390,6 +1510,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   style={
                     isMidnight ? { color: '#94A3B8' } :
                     isFilm ? { color: '#6B655E' } :
+                    isPop ? { color: '#7A736D' } :
                     user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster' ? { color: '#94A3B8' } : undefined
                   }
                 >「{activeThemeMeta.name}」專屬配色</p>
@@ -1398,7 +1519,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                 className="w-4 h-4 rounded-full border"
                 style={{
                   backgroundColor: user.themeColor || activeThemeMeta.defaultColor,
-                  borderColor: isMidnight ? 'rgba(148, 163, 184, 0.4)' : isPop ? '#18181B' : 'rgba(148, 163, 184, 0.35)',
+                  borderColor: isMidnight ? 'rgba(148, 163, 184, 0.4)' : isPop ? '#3E3A39' : 'rgba(148, 163, 184, 0.35)',
                 }}
               />
               <ChevronRight size={14} className={`transition-transform ${showColorPicker ? 'rotate-90' : ''}`} style={{ color: isMidnight ? '#64748B' : '#CBD5E1' }} />
@@ -1604,7 +1725,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
   );
 };
 
-const POP_ICON_BG = ['#FFE4E6', '#E0F2FE', '#D1FAE5', '#FEF9C3'];
+const POP_ICON_BG = ['#FADBD4', '#DCEFF7', '#DFEFD5', '#FCEBC0'];
+const NOTEBOOK_PASTELS = ['#FCE4EA', '#FDF0CE', '#E1F1FA', '#E0F4EA'];
+const NOTEBOOK_TAPE_COLORS = [
+  'rgba(242, 156, 176, 0.65)',
+  'rgba(242, 201, 107, 0.68)',
+  'rgba(142, 197, 232, 0.65)',
+  'rgba(143, 208, 178, 0.65)',
+];
 
 const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label: string, theme?: string, index?: number }> = ({ icon, value, label, theme, index = 0 }) => {
   const isFilm = theme === 'film';
@@ -1612,6 +1740,7 @@ const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label:
   const isPop = theme === 'pop';
   const isSapphire = theme === 'sapphire';
   const isMidnight = theme === 'midnight';
+  const isNotebook = theme === 'notebook';
 
   const getCardClass = () => {
     switch (theme) {
@@ -1628,12 +1757,14 @@ const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label:
         if (label.includes('消費')) finalColor = 'bg-[#F3E8FF]/50'; 
         return `${finalColor} rounded-none border-[1.2px] border-[#4B3F35]/15 shadow-[3px_3px_0_0_rgba(75,63,53,0.03)] font-handdrawn ${rotations[randomIndex]} p-3 pt-5`;
       }
+      case 'notebook':
+        return 'rounded-2xl font-notebook p-3.5 pt-5 overflow-visible';
       case 'film':
         return 'rounded-xl overflow-hidden';
       case 'y2k':
         return 'rounded-lg p-3.5 pt-4';
       case 'pop':
-        return 'rounded-[16px] p-3.5 pt-4';
+        return 'rounded-[22px] p-3.5 pt-4';
       case 'sapphire':
         return 'rounded-2xl backdrop-blur-md p-3.5 pt-4';
       case 'midnight':
@@ -1659,8 +1790,14 @@ const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label:
     : isPop
     ? {
         backgroundColor: '#FFFFFF',
-        border: '1.5px solid #18181B',
-        boxShadow: '3px 3px 0 #18181B',
+        border: '2.5px solid #3E3A39',
+        boxShadow: 'none',
+      }
+    : isNotebook
+    ? {
+        backgroundColor: '#FFFFFF',
+        border: '2px solid #4A3B32',
+        boxShadow: '3px 3px 0px #4A3B32',
       }
     : isSapphire
     ? {
@@ -1685,6 +1822,12 @@ const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label:
           ))}
         </div>
       )}
+      {isNotebook && (
+        <div
+          className="absolute -top-2 left-1/2 -translate-x-1/2 w-11 h-3.5 rounded-[2px] notebook-washi-tape z-10 pointer-events-none"
+          style={{ backgroundColor: NOTEBOOK_TAPE_COLORS[index % NOTEBOOK_TAPE_COLORS.length] }}
+        />
+      )}
       {theme === 'handdrawn' && (
         <div className={`absolute -top-1 left-1/2 -translate-x-1/2 w-10 h-4 washi-tape-grid rotate-1 z-10 border-x border-black/5 shadow-sm opacity-80 ${
           label.includes('足跡') || label.includes('成就') ? 'bg-[#FEF9C3]' : 
@@ -1699,7 +1842,17 @@ const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label:
             className="w-8 h-8 rounded-xl flex items-center justify-center mb-1.5"
             style={{
               backgroundColor: POP_ICON_BG[index % POP_ICON_BG.length],
-              border: '1.5px solid #18181B',
+              border: '1.5px solid #3E3A39',
+            }}
+          >
+            {icon}
+          </div>
+        ) : isNotebook ? (
+          <div
+            className="w-8 h-8 rounded-xl flex items-center justify-center mb-1.5"
+            style={{
+              backgroundColor: NOTEBOOK_PASTELS[index % NOTEBOOK_PASTELS.length],
+              border: '1.5px solid #4A3B32',
             }}
           >
             {icon}
@@ -1717,12 +1870,14 @@ const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label:
           style={
             isFilm
               ? { color: 'var(--brand-color)' }
+              : isNotebook
+              ? { color: '#4A3B32' }
               : isSapphire
               ? { color: '#1D5FD6' }
               : isMidnight
               ? { color: '#F1F5F9' }
               : isPop
-              ? { color: '#18181B' }
+              ? { color: '#3E3A39' }
               : isY2k
               ? { color: '#1E293B' }
               : theme !== 'handdrawn' && theme !== 'hipster'
@@ -1742,6 +1897,8 @@ const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label:
           style={
             theme === 'handdrawn'
               ? { color: 'var(--brand-color)' }
+              : isNotebook
+              ? { color: '#8B7768' }
               : isMidnight
               ? { color: '#94A3B8' }
               : isFilm
@@ -1749,7 +1906,7 @@ const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label:
               : isSapphire
               ? { color: '#4D6A9A' }
               : isPop
-              ? { color: '#52525B' }
+              ? { color: '#7A736D' }
               : theme !== 'hipster'
               ? { color: '#94A3B8' }
               : undefined
@@ -1763,10 +1920,11 @@ const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label:
 };
 
 const SettingItem: React.FC<{ icon: React.ReactNode, label: string, subLabel: string, color?: string, onClick?: () => void, isLast?: boolean, theme?: string }> = ({ icon, label, subLabel, color, onClick, isLast, theme }) => {
-  const fontClass = theme === 'hipster' ? 'font-hipster' : theme === 'handdrawn' ? 'font-handdrawn' : 'font-sans';
+  const fontClass = theme === 'hipster' ? 'font-hipster' : theme === 'handdrawn' ? 'font-handdrawn' : theme === 'notebook' ? 'font-notebook' : 'font-sans';
   const isMidnight = theme === 'midnight';
   const isFilm = theme === 'film';
   const isPop = theme === 'pop';
+  const isNotebook = theme === 'notebook';
   
   const getButtonClass = () => {
     if (theme === 'handdrawn') {
@@ -1787,12 +1945,14 @@ const SettingItem: React.FC<{ icon: React.ReactNode, label: string, subLabel: st
           'rounded-xl'
         }`}
         style={
-          isMidnight
+          isNotebook
+            ? { backgroundColor: '#FCE4EA', border: '1.5px solid #4A3B32', color: '#4A3B32' }
+            : isMidnight
             ? { backgroundColor: 'rgba(244, 63, 94, 0.14)' }
             : isFilm
             ? { backgroundColor: '#F3EFE7' }
             : isPop
-            ? { backgroundColor: '#FFE4E6', border: '1.5px solid #18181B' }
+            ? { backgroundColor: '#FADBD4', border: '1.5px solid #3E3A39', color: '#3E3A39' }
             : theme !== 'handdrawn' && theme !== 'hipster'
             ? { backgroundColor: 'rgba(248, 250, 252, 0.9)' }
             : undefined
@@ -1808,9 +1968,10 @@ const SettingItem: React.FC<{ icon: React.ReactNode, label: string, subLabel: st
             ''
           }`}
           style={
+            isNotebook ? { color: '#4A3B32' } :
             isMidnight ? { color: '#F1F5F9' } :
             isFilm ? { color: '#23201E' } :
-            isPop ? { color: '#18181B' } :
+            isPop ? { color: '#3E3A39' } :
             theme !== 'handdrawn' && theme !== 'hipster' ? { color: '#1E293B' } : undefined
           }
         >{label}</p>
@@ -1822,13 +1983,15 @@ const SettingItem: React.FC<{ icon: React.ReactNode, label: string, subLabel: st
           }`}
           style={
             theme === 'handdrawn' ? { color: 'var(--brand-color)' } :
+            isNotebook ? { color: '#8B7768' } :
             isMidnight ? { color: '#94A3B8' } :
             isFilm ? { color: '#6B655E' } :
+            isPop ? { color: '#7A736D' } :
             theme !== 'hipster' ? { color: '#94A3B8' } : undefined
           }
         >{subLabel}</p>
       </div>
-      <ChevronRight size={14} style={{ color: theme === 'handdrawn' ? '#4B3F35' : isMidnight ? '#64748B' : '#CBD5E1' }} />
+      <ChevronRight size={14} style={{ color: theme === 'handdrawn' ? '#4B3F35' : isNotebook ? '#4A3B32' : isPop ? '#3E3A39' : isMidnight ? '#64748B' : '#CBD5E1' }} />
     </button>
   );
 };

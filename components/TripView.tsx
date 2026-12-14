@@ -748,6 +748,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               onClick={onBack}
               className={`shrink-0 flex items-center justify-center active:scale-90 transition-all border ${
                 user.profileTheme === 'handdrawn' ? 'w-8 h-8 rounded-full bg-white border-[#4B3F35]/30 text-[#4B3F35]' : 
+                user.profileTheme === 'notebook' ? 'w-8 h-8 rounded-full bg-white border-2 border-[#4A3B32] text-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]' :
+                user.profileTheme === 'pop' ? 'w-8 h-8 rounded-full bg-[#FFFCF6] border-2 border-[#3E3A39] text-[#3E3A39]' :
                 'w-8 h-8 rounded-full bg-white/50 border-slate-100 text-slate-400'
               }`}
             >
@@ -759,6 +761,10 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                 className={`text-[11px] font-black tracking-normal whitespace-nowrap truncate ${
                   user.profileTheme === 'handdrawn'
                     ? ''
+                    : user.profileTheme === 'notebook'
+                    ? 'text-[#8B7768] font-notebook'
+                    : user.profileTheme === 'pop'
+                    ? 'text-[#7A736D]'
                     : user.profileTheme === 'hipster'
                     ? 'text-stone-400 font-hipster'
                     : 'text-slate-400'
@@ -775,6 +781,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               onClick={handleShareTrip}
               className={`flex items-center justify-center active:scale-90 transition-all border ${
                 user.profileTheme === 'handdrawn' ? 'w-8 h-8 rounded-full bg-white border-[#4B3F35]/30 text-[#4B3F35]' : 
+                user.profileTheme === 'notebook' ? 'w-8 h-8 rounded-full bg-white border-2 border-[#4A3B32] text-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]' :
+                user.profileTheme === 'pop' ? 'w-8 h-8 rounded-full bg-[#FFFCF6] border-2 border-[#3E3A39] text-[#3E3A39]' :
                 'w-8 h-8 rounded-full bg-white border-slate-50 text-slate-400'
               }`}
             >
@@ -789,6 +797,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               }}
               className={`flex items-center justify-center active:scale-90 transition-all border ${
                 user.profileTheme === 'handdrawn' ? 'w-8 h-8 rounded-full bg-white border-[#4B3F35]/30 text-[#4B3F35]' : 
+                user.profileTheme === 'notebook' ? 'w-8 h-8 rounded-full bg-white border-2 border-[#4A3B32] text-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]' :
+                user.profileTheme === 'pop' ? 'w-8 h-8 rounded-full bg-[#FFFCF6] border-2 border-[#3E3A39] text-[#3E3A39]' :
                 'w-8 h-8 rounded-full bg-white border-slate-50 text-slate-300'
               }`}
             >
@@ -809,9 +819,15 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                   </h1>
                 </div>
               ) : (
-                <h1 className={`${tripTitleSizeClass} font-black tracking-normal line-clamp-2 leading-snug break-words uppercase drop-shadow-sm ${
-                  user.profileTheme === 'handdrawn' ? 'text-[#4B3F35]' : ''
-                }`} style={user.profileTheme !== 'handdrawn' ? { color: 'var(--brand-color)' } : {}}>
+                <h1 className={`${tripTitleSizeClass} font-black tracking-normal line-clamp-2 leading-snug break-words uppercase ${
+                  user.profileTheme === 'notebook'
+                    ? 'text-[#4A3B32] font-notebook'
+                    : user.profileTheme === 'pop'
+                    ? 'text-[#3E3A39]'
+                    : user.profileTheme === 'handdrawn'
+                    ? 'text-[#4B3F35] drop-shadow-sm'
+                    : 'drop-shadow-sm'
+                }`} style={user.profileTheme !== 'handdrawn' && user.profileTheme !== 'notebook' && user.profileTheme !== 'pop' ? { color: 'var(--brand-color)' } : {}}>
                   {user.profileTheme === 'handdrawn'
                     ? displayTripName.split(/(\s+)/).map((part, i) => {
                         if (/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]+$/.test(part)) {
@@ -829,8 +845,11 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                 <button 
                   key={m.id} 
                   onClick={() => setViewingProfileId(m.id)}
-                  className={`w-7 h-7 rounded-full border-2 overflow-hidden shadow-sm active:scale-90 transition-transform cursor-pointer shrink-0 ${
-                    user.profileTheme === 'handdrawn' ? 'border-[#4B3F35]/30' : 'border-white bg-slate-100'
+                  className={`w-7 h-7 rounded-full border-2 overflow-hidden active:scale-90 transition-transform cursor-pointer shrink-0 ${
+                    user.profileTheme === 'handdrawn' ? 'border-[#4B3F35]/30 shadow-sm' :
+                    user.profileTheme === 'notebook' ? 'border-[#4A3B32] bg-white shadow-sm' :
+                    user.profileTheme === 'pop' ? 'border-[#3E3A39] bg-[#FFFCF6]' :
+                    'border-white bg-slate-100 shadow-sm'
                   }`}
                   style={{ zIndex: members.length - idx }}
                 >
@@ -843,8 +862,22 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
           <div className="flex items-center gap-2 flex-wrap">
             {primaryBadgeText && (
               <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-normal whitespace-nowrap shrink-0 ${
-                user.profileTheme === 'handdrawn' ? 'bg-[#4B3F35] text-white' : 'text-white'
-              }`} style={user.profileTheme !== 'handdrawn' ? { backgroundColor: 'var(--brand-color)' } : {}}>
+                user.profileTheme === 'handdrawn'
+                  ? 'bg-[#4B3F35] text-white'
+                  : user.profileTheme === 'notebook'
+                  ? 'border-2 border-[#4A3B32] text-[#4A3B32]'
+                  : user.profileTheme === 'pop'
+                  ? 'border-2 border-[#3E3A39] text-[#3E3A39]'
+                  : 'text-white'
+              }`} style={
+                user.profileTheme === 'notebook'
+                  ? { backgroundColor: 'var(--brand-color)', boxShadow: '1.5px 1.5px 0px #4A3B32' }
+                  : user.profileTheme === 'pop'
+                  ? { backgroundColor: 'var(--brand-color)', boxShadow: 'none' }
+                  : user.profileTheme !== 'handdrawn'
+                  ? { backgroundColor: 'var(--brand-color)' }
+                  : {}
+              }>
                 {primaryBadgeText}
               </span>
             )}
@@ -853,6 +886,10 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                 className={`inline-flex items-center gap-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
                   user.profileTheme === 'handdrawn'
                     ? 'text-[#4B3F35]/75'
+                    : user.profileTheme === 'notebook'
+                    ? 'text-[#8B7768] font-notebook'
+                    : user.profileTheme === 'pop'
+                    ? 'text-[#7A736D]'
                     : user.profileTheme === 'hipster'
                     ? 'text-stone-500 font-hipster'
                     : 'text-slate-400'
@@ -865,7 +902,11 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
             {tripStatusBadge && (
               <span
                 className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
-                  tripStatusBadge.type === 'active'
+                  user.profileTheme === 'notebook'
+                    ? 'border-[1.5px] border-[#4A3B32] text-[#4A3B32]'
+                    : user.profileTheme === 'pop'
+                    ? 'border-[1.5px] border-[#3E3A39] text-[#3E3A39]'
+                    : tripStatusBadge.type === 'active'
                     ? ''
                     : user.profileTheme === 'handdrawn'
                     ? 'bg-[#FCFBF7] border-[#4B3F35]/20 text-[#4B3F35]'
@@ -874,7 +915,21 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                     : 'bg-white/80 border-slate-200/80 text-slate-600'
                 }`}
                 style={
-                  tripStatusBadge.type === 'active'
+                  user.profileTheme === 'notebook'
+                    ? {
+                        backgroundColor:
+                          tripStatusBadge.type === 'active'
+                            ? 'rgba(var(--brand-color-rgb), 0.35)'
+                            : '#FFFFFF',
+                      }
+                    : user.profileTheme === 'pop'
+                    ? {
+                        backgroundColor:
+                          tripStatusBadge.type === 'active'
+                            ? '#FCEBC0'
+                            : '#FFFCF6',
+                      }
+                    : tripStatusBadge.type === 'active'
                     ? {
                         backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)',
                         borderColor: 'rgba(var(--brand-color-rgb), 0.3)',

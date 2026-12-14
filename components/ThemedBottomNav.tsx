@@ -19,6 +19,7 @@ interface ThemeNavVisuals {
   navClass: string;
   navStyle: React.CSSProperties;
   fontClass: string;
+  activePillClass?: string;
   activePillStyle: React.CSSProperties;
   activeColor: string;
   inactiveColor: string;
@@ -50,6 +51,32 @@ const getThemeNavVisuals = (theme?: string): ThemeNavVisuals => {
         },
         actionIconColor: '#FFFFFF',
         actionLabelColor: 'var(--brand-color)',
+      };
+
+    case 'notebook':
+      return {
+        navClass: 'rounded-2xl border-2',
+        navStyle: {
+          backgroundColor: '#FFFDF8',
+          borderColor: '#4A3B32',
+          boxShadow: '3px 3px 0px #4A3B32',
+        },
+        fontClass: 'font-notebook',
+        activePillStyle: {
+          backgroundColor: 'var(--brand-color)',
+          border: '2px solid #4A3B32',
+          boxShadow: '1.5px 1.5px 0px #4A3B32',
+        },
+        activeColor: '#4A3B32',
+        inactiveColor: '#8B7768',
+        actionCircleStyle: {
+          backgroundColor: 'var(--brand-color)',
+          borderColor: '#4A3B32',
+          borderWidth: '2px',
+          boxShadow: '1.5px 1.5px 0px #4A3B32',
+        },
+        actionIconColor: '#4A3B32',
+        actionLabelColor: '#4A3B32',
       };
 
     case 'hipster':
@@ -147,27 +174,29 @@ const getThemeNavVisuals = (theme?: string): ThemeNavVisuals => {
 
     case 'pop':
       return {
-        navClass: 'rounded-2xl border-[1.5px]',
+        navClass: 'rounded-full border-[2.5px]',
         navStyle: {
-          backgroundColor: '#FFFFFF',
-          borderColor: '#18181B',
-          boxShadow: '3px 3px 0 #18181B',
+          backgroundColor: '#FFFCF6',
+          borderColor: '#3E3A39',
+          boxShadow: 'none',
         },
         fontClass: '',
+        activePillClass: 'rounded-full',
         activePillStyle: {
           backgroundColor: 'var(--brand-color)',
-          border: '1.5px solid #18181B',
-          boxShadow: '1.5px 1.5px 0 #18181B',
+          border: '2px solid #3E3A39',
+          boxShadow: 'none',
         },
-        activeColor: '#FFFFFF',
-        inactiveColor: '#52525B',
+        activeColor: '#3E3A39',
+        inactiveColor: '#7A736D',
         actionCircleStyle: {
           backgroundColor: 'var(--brand-color)',
-          borderColor: '#18181B',
-          boxShadow: '1.5px 1.5px 0 #18181B',
+          borderColor: '#3E3A39',
+          borderWidth: '2px',
+          boxShadow: 'none',
         },
-        actionIconColor: '#FFFFFF',
-        actionLabelColor: '#18181B',
+        actionIconColor: '#3E3A39',
+        actionLabelColor: '#3E3A39',
       };
 
     case 'film':
@@ -273,7 +302,7 @@ export const ThemedBottomNav: React.FC<ThemedBottomNavProps> = ({ theme, items }
               className="flex flex-col items-center justify-center flex-1 py-0.5 group relative transition-all"
             >
               <div
-                className="flex flex-col items-center justify-center rounded-xl px-3 py-1.5 transition-all duration-200 group-active:scale-95"
+                className={`flex flex-col items-center justify-center ${visuals.activePillClass || 'rounded-xl'} px-3 py-1.5 transition-all duration-200 group-active:scale-95`}
                 style={item.active ? visuals.activePillStyle : undefined}
               >
                 <div

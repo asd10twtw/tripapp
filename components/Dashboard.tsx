@@ -125,6 +125,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
           accent: 'var(--brand-color)',
           card: 'bg-white border-[1.5px] border-[#4B3F35]/10 shadow-[4px_4px_0_0_rgba(75,63,53,0.03)]',
         };
+      case 'notebook':
+        return {
+          container: 'bg-transparent',
+          font: 'font-notebook',
+          accent: 'text-[#8B7768]',
+          card: 'bg-white rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32]',
+        };
       case 'hipster':
         return {
           container: 'bg-transparent',
@@ -223,6 +230,70 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
               {trip.subtitle.trim()}
             </div>
           )}
+        </motion.div>
+      );
+    }
+
+    if (currentTheme === 'notebook') {
+      const notebookTapeColors = [
+        'rgba(242, 156, 176, 0.65)',
+        'rgba(242, 201, 107, 0.68)',
+        'rgba(142, 197, 232, 0.65)',
+        'rgba(143, 208, 178, 0.65)',
+      ];
+      const notebookTagColors = ['#FCE4EA', '#FDF0CE', '#E1F1FA', '#E0F4EA'];
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: index * 0.08 }}
+          onClick={() => onSelectTrip(trip.id)}
+          className="relative group cursor-pointer active:scale-[0.98] transition-all pt-2"
+        >
+          <div
+            className="relative bg-white rounded-2xl p-2.5 overflow-visible"
+            style={{
+              border: '2px solid #4A3B32',
+              boxShadow: '3px 3px 0px #4A3B32',
+            }}
+          >
+            {/* Top centered diagonal-striped semi-transparent washi tape */}
+            <div
+              className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-4 rounded-[3px] notebook-washi-tape rotate-[-1.5deg] z-20 pointer-events-none"
+              style={{ backgroundColor: notebookTapeColors[index % notebookTapeColors.length] }}
+            />
+
+            <div className={`${isCompact ? 'aspect-[4/3]' : 'h-40'} relative overflow-hidden rounded-xl border-[1.5px] border-[#4A3B32]/85`}>
+              <TripCoverImage
+                src={trip.coverImage}
+                alt={trip.name}
+                seed={trip.id || trip.name}
+                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000"
+              />
+            </div>
+
+            <div className="pt-2.5 px-1 pb-0.5 flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <h3 className={`${isCompact ? 'text-xs' : 'text-[15px]'} font-black font-notebook leading-tight truncate text-[#4A3B32]`}>
+                  {trip.name}
+                </h3>
+                <div className="flex items-center gap-2 mt-1 text-[10px] font-bold text-[#8B7768]">
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                    <Calendar size={10} /> {trip.startDate.replace(/-/g, '.')}
+                  </span>
+                  {trip.city && (
+                    <span
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border border-[#4A3B32] text-[9px] font-bold text-[#4A3B32] max-w-[120px] truncate"
+                      style={{ backgroundColor: notebookTagColors[index % notebookTagColors.length] }}
+                    >
+                      <MapPin size={9} className="shrink-0" />
+                      <span className="truncate">{trip.city}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
         </motion.div>
       );
     }
@@ -435,11 +506,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: index * 0.08 }}
           onClick={() => onSelectTrip(trip.id)}
-          className="rounded-[14px] overflow-hidden group cursor-pointer active:scale-[0.98] transition-all relative"
+          className="rounded-[22px] overflow-hidden group cursor-pointer active:scale-[0.98] transition-all relative"
           style={{
             backgroundColor: '#FFFFFF',
-            border: '1.5px solid #18181B',
-            boxShadow: '3px 3px 0 #18181B',
+            border: '2.5px solid #3E3A39',
+            boxShadow: 'none',
           }}
         >
           <div className={`${isCompact ? 'aspect-[4/3]' : 'h-44'} relative overflow-hidden`}>
@@ -451,7 +522,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
             />
             <div
               className="absolute inset-0"
-              style={{ background: 'linear-gradient(to top, rgba(24, 24, 27, 0.8), rgba(24, 24, 27, 0.14) 55%, transparent)' }}
+              style={{ background: 'linear-gradient(to top, rgba(62, 58, 57, 0.72), rgba(62, 58, 57, 0.12) 55%, transparent)' }}
             />
             <div className="absolute bottom-3.5 left-4 right-4">
               <h3
@@ -464,10 +535,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                 <span
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black"
                   style={{
-                    backgroundColor: '#FEF08A',
-                    color: '#18181B',
-                    border: '1.5px solid #18181B',
-                    boxShadow: '1.5px 1.5px 0 #18181B',
+                    backgroundColor: '#FCEBC0',
+                    color: '#3E3A39',
+                    border: '1.5px solid #3E3A39',
+                    boxShadow: 'none',
                   }}
                 >
                   <Calendar size={9} /> {trip.startDate.replace(/-/g, '.')}
@@ -476,10 +547,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                   <span
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black max-w-[140px] truncate"
                     style={{
-                      backgroundColor: '#BAE6FD',
-                      color: '#18181B',
-                      border: '1.5px solid #18181B',
-                      boxShadow: '1.5px 1.5px 0 #18181B',
+                      backgroundColor: '#DCEFF7',
+                      color: '#3E3A39',
+                      border: '1.5px solid #3E3A39',
+                      boxShadow: 'none',
                     }}
                   >
                     <MapPin size={9} className="shrink-0" /> <span className="truncate">{trip.city}</span>
@@ -639,6 +710,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
         <div className="space-y-0.5">
           <h1 className={`text-2xl font-black ${
             user.profileTheme === 'handdrawn' ? 'text-stone-700 font-handdrawn' : 
+            user.profileTheme === 'notebook' ? 'text-[#4A3B32] font-notebook' :
             user.profileTheme === 'hipster' ? 'text-stone-700 font-hipster' :
             'text-slate-800'
           }`}>
@@ -646,11 +718,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
           </h1>
           <p className={`text-xs font-bold ${
             user.profileTheme === 'handdrawn' ? 'text-stone-400 font-handdrawn' : 
+            user.profileTheme === 'notebook' ? 'text-[#8B7768] font-notebook' :
             user.profileTheme === 'hipster' ? 'text-stone-400 font-hipster' :
             'text-slate-400'
           }`}>
             下一趟旅程還有 <span className={`text-lg ${
-              user.profileTheme === 'handdrawn' || user.profileTheme === 'hipster' ? 'text-stone-700' : 'text-slate-800'
+              user.profileTheme === 'handdrawn' || user.profileTheme === 'hipster' ? 'text-stone-700' : user.profileTheme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-800'
             }`}>{daysUntilNextTrip}</span> 天 ✈️
           </p>
         </div>
@@ -658,9 +731,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
           {user.profileTheme === 'handdrawn' && (
             <div className="absolute -top-2 -right-2 w-6 h-6 bg-rose-200/60 rounded-full blur-sm" />
           )}
-          <div className={`w-12 h-12 rounded-full border-2 p-0.5 bg-white shadow-sm overflow-hidden relative z-10 ${
-            user.profileTheme === 'handdrawn' || user.profileTheme === 'hipster' ? 'border-stone-200' : 'border-slate-100'
-          }`}>
+          <div
+            className={`w-12 h-12 rounded-full border-2 p-0.5 bg-white shadow-sm overflow-hidden relative z-10 ${
+              user.profileTheme === 'handdrawn' || user.profileTheme === 'hipster' ? 'border-stone-200' : user.profileTheme === 'notebook' ? 'border-[#4A3B32]' : 'border-slate-100'
+            }`}
+            style={user.profileTheme === 'notebook' ? { boxShadow: '2px 2px 0px #4A3B32' } : undefined}
+          >
             <img src={user.photoURL || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + user.uid} alt="" className="w-full h-full rounded-full object-cover" />
           </div>
         </div>
@@ -800,7 +876,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                 placeholder="搜尋旅程..." 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-9 py-3 rounded-[20px] bg-white border border-slate-100 shadow-soft outline-none text-xs font-bold text-slate-700 transition-all focus:ring-2"
+                className={`w-full pl-10 pr-9 py-3 outline-none text-xs font-bold transition-all ${
+                  user.profileTheme === 'notebook'
+                    ? 'rounded-2xl bg-white border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] text-[#4A3B32] placeholder:text-[#8B7768]'
+                    : 'rounded-[20px] bg-white border border-slate-100 shadow-soft text-slate-700 focus:ring-2'
+                }`}
                 style={{ '--tw-ring-color': 'rgba(var(--brand-color-rgb), 0.2)' } as React.CSSProperties}
               />
               {searchQuery && (
@@ -819,7 +899,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
           <div className="px-6 pb-32 space-y-6">
             {plannedTrips.length > 0 && (
               <div>
-                <h2 className="text-[10px] font-black text-slate-500 uppercase tracking-[0.18em] ml-1.5 mb-3">計畫中的旅遊 ({plannedTrips.length})</h2>
+                <h2 className={`text-[10px] font-black uppercase tracking-[0.18em] ml-1.5 mb-3 flex items-center gap-1.5 ${user.profileTheme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-500'}`}>
+                  {user.profileTheme === 'notebook' && (
+                    <span className="w-2.5 h-2.5 rounded-full border-[1.5px] border-[#4A3B32] inline-block" style={{ backgroundColor: 'var(--brand-color)' }} />
+                  )}
+                  計畫中的旅遊 ({plannedTrips.length})
+                </h2>
                 <div className="space-y-4">
                   {plannedTrips.map((trip, index) => (
                     <TripCard key={trip.id} trip={trip} index={index} />
@@ -829,7 +914,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
             )}
             {completedTrips.length > 0 && (
               <div>
-                <h2 className="text-[10px] font-black text-slate-500 uppercase tracking-[0.18em] ml-1.5 mb-3">已完成的旅遊 ({completedTrips.length})</h2>
+                <h2 className={`text-[10px] font-black uppercase tracking-[0.18em] ml-1.5 mb-3 flex items-center gap-1.5 ${user.profileTheme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-500'}`}>
+                  {user.profileTheme === 'notebook' && (
+                    <span className="w-2.5 h-2.5 rounded-full border-[1.5px] border-[#4A3B32] bg-[#F2C96B] inline-block" />
+                  )}
+                  已完成的旅遊 ({completedTrips.length})
+                </h2>
                 <div className="space-y-4">
                   {completedTrips.map((trip, index) => (
                     <TripCard key={trip.id} trip={trip} index={index + plannedTrips.length} />

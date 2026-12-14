@@ -30,36 +30,83 @@ const TRANSPORT_PRESETS = [
   { label: '🚌 公車', value: '🚌 公車 ' },
 ];
 
+const PLUS_ONE_TZ_KEYWORDS = [
+  '日本', 'japan', '東京', 'tokyo', '大阪', 'osaka', '京都', 'kyoto', '北海道', 'hokkaido',
+  '札幌', 'sapporo', '沖繩', 'okinawa', '福岡', 'fukuoka', '名古屋', 'nagoya', '神戶', '奈良', '橫濱',
+  '韓國', '南韓', 'korea', '首爾', 'seoul', '釜山', 'busan', '濟州', 'jeju', '大邱', '仁川'
+];
+
+const SAME_TIME_TZ_KEYWORDS = [
+  '馬來西亞', 'malaysia', '吉隆坡', 'kuala lumpur', '檳城', 'penang', '沙巴', 'sabah', '亞庇', '馬六甲', '新山',
+  '新加坡', 'singapore', '香港', 'hong kong', '澳門', 'macau', 'macao'
+];
+
+const MINUS_ONE_TZ_KEYWORDS = [
+  '泰國', 'thailand', '曼谷', 'bangkok', '清邁', 'chiang mai', '普吉', 'phuket', '芭達雅', 'pattaya',
+  '越南', 'vietnam', '胡志明', 'ho chi minh', '河內', 'hanoi', '峴港', 'da nang', '富國島', '芽莊'
+];
+
+const getTimezoneOffsetHours = (country?: string, city?: string): number => {
+  const target = `${country || ''} ${city || ''}`.trim().toLowerCase();
+  if (!target) return 0;
+  if (PLUS_ONE_TZ_KEYWORDS.some(k => target.includes(k))) return 1;
+  if (SAME_TIME_TZ_KEYWORDS.some(k => target.includes(k))) return 0;
+  if (MINUS_ONE_TZ_KEYWORDS.some(k => target.includes(k))) return -1;
+  return 0;
+};
+
 const getTimezoneDiffNotice = (country?: string, city?: string): string | null => {
   const target = `${country || ''} ${city || ''}`.trim().toLowerCase();
   if (!target) return null;
 
-  const plusOneKeywords = [
-    '日本', 'japan', '東京', 'tokyo', '大阪', 'osaka', '京都', 'kyoto', '北海道', 'hokkaido',
-    '札幌', 'sapporo', '沖繩', 'okinawa', '福岡', 'fukuoka', '名古屋', 'nagoya', '神戶', '奈良', '橫濱',
-    '韓國', '南韓', 'korea', '首爾', 'seoul', '釜山', 'busan', '濟州', 'jeju', '大邱', '仁川'
-  ];
-  if (plusOneKeywords.some(k => target.includes(k))) {
+  if (PLUS_ONE_TZ_KEYWORDS.some(k => target.includes(k))) {
     return '🕒 當地比台灣快 1 小時';
   }
-
-  const sameTimeKeywords = [
-    '馬來西亞', 'malaysia', '吉隆坡', 'kuala lumpur', '檳城', 'penang', '沙巴', 'sabah', '亞庇', '馬六甲', '新山',
-    '新加坡', 'singapore', '香港', 'hong kong', '澳門', 'macau', 'macao'
-  ];
-  if (sameTimeKeywords.some(k => target.includes(k))) {
+  if (SAME_TIME_TZ_KEYWORDS.some(k => target.includes(k))) {
     return '🕒 與台灣無時差';
   }
-
-  const minusOneKeywords = [
-    '泰國', 'thailand', '曼谷', 'bangkok', '清邁', 'chiang mai', '普吉', 'phuket', '芭達雅', 'pattaya',
-    '越南', 'vietnam', '胡志明', 'ho chi minh', '河內', 'hanoi', '峴港', 'da nang', '富國島', '芽莊'
-  ];
-  if (minusOneKeywords.some(k => target.includes(k))) {
+  if (MINUS_ONE_TZ_KEYWORDS.some(k => target.includes(k))) {
     return '🕒 當地比台灣慢 1 小時';
   }
-
   return null;
+};
+
+const parseTimeToMinutes = (timeStr?: string): number | null => {
+  if (!timeStr) return null;
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const mins = Number(match[2]);
+  if (hours < 0 || hours > 23 || mins < 0 || mins > 59) return null;
+  return hours * 60 + mins;
+};
+
+const formatFlightDuration = (
+  depTime?: string,
+  arrTime?: string,
+  offsetHours = 0,
+  direction: 'outbound' | 'inbound' = 'outbound'
+): string | null => {
+  const depMins = parseTimeToMinutes(depTime);
+  const arrMins = parseTimeToMinutes(arrTime);
+  if (depMins === null || arrMins === null) return null;
+
+  let diffMins = direction === 'outbound'
+    ? (arrMins - depMins) - offsetHours * 60
+    : (arrMins - depMins) + offsetHours * 60;
+
+  if (diffMins <= 0) {
+    diffMins += 1440;
+  }
+  if (diffMins <= 0 || diffMins >= 1440) {
+    return null;
+  }
+
+  const hours = Math.floor(diffMins / 60);
+  const mins = diffMins % 60;
+  if (hours > 0 && mins > 0) return `約 ${hours} 小時 ${mins} 分`;
+  if (hours > 0) return `約 ${hours} 小時`;
+  return `約 ${mins} 分`;
 };
 
 interface DateTabItem {
@@ -161,6 +208,14 @@ const FilmSprocketBar: React.FC = () => (
   </div>
 );
 
+const NOTEBOOK_DOT_COLORS = ['#F29CB0', '#F2C96B', '#8EC5E8', '#8FD0B2'];
+const NOTEBOOK_TAPE_COLORS = [
+  'rgba(242, 156, 176, 0.58)',
+  'rgba(242, 201, 107, 0.58)',
+  'rgba(142, 197, 232, 0.58)',
+  'rgba(143, 208, 178, 0.58)',
+];
+
 const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isReadOnly, tripCity, onEdit, onMapView, getCategoryIcon }) => {
   const controls = useDragControls();
   const [isNotesExpanded, setIsNotesExpanded] = useState(false);
@@ -208,6 +263,8 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
             ? 'bg-white border border-stone-100 shadow-sm'
           : theme === 'handdrawn'
             ? 'bg-white border-[1.5px] border-[#4B3F35]/15 rounded-xl shadow-[4px_4px_0_0_rgba(75,63,53,0.03)]'
+          : theme === 'notebook'
+            ? 'bg-white rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32]'
           : theme === 'y2k'
             ? 'y2k-window-card bg-white overflow-hidden'
           : theme === 'film'
@@ -219,10 +276,30 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
           <Y2KWindowTitleBar label={event.time ? `${event.time} · ${event.category || 'PLAN'}` : `${event.category || 'TRIP'}.EXE`} />
         )}
         {theme === 'film' && <FilmSprocketBar />}
+        {theme === 'notebook' && (
+          <>
+            <div
+              aria-hidden="true"
+              className="notebook-washi-tape absolute -top-2 left-1/2 -translate-x-1/2 w-12 h-3.5 rounded-[2px] pointer-events-none z-20"
+              style={{
+                backgroundColor: NOTEBOOK_TAPE_COLORS[idx % NOTEBOOK_TAPE_COLORS.length],
+                transform: `rotate(${idx % 2 === 0 ? '-1.5deg' : '1.5deg'})`,
+              }}
+            />
+            <div
+              aria-hidden="true"
+              className="absolute -left-[23px] top-6 w-3.5 h-3.5 rounded-full border-2 border-[#4A3B32] z-20 pointer-events-none"
+              style={{
+                backgroundColor: NOTEBOOK_DOT_COLORS[idx % NOTEBOOK_DOT_COLORS.length],
+                boxShadow: '1.5px 1.5px 0px #4A3B32',
+              }}
+            />
+          </>
+        )}
         {/* Clickable Area for Editing (Excludes the bottom-right drag handle) */}
         <div 
           onClick={() => !isReadOnly && onEdit(event)}
-          className="p-3.5"
+          className={theme === 'notebook' ? 'p-3.5 pt-4' : 'p-3.5'}
         >
                 {theme === 'hipster' && (
                   <div className="absolute -left-8 top-1/2 -translate-y-1/2 flex flex-col items-center">
@@ -236,7 +313,13 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
             )}
             <div className="flex justify-between items-center gap-2 mb-1.5">
                 <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                    <div className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-bold border shrink-0 ${theme === 'hipster' ? 'bg-stone-50 text-stone-500 border-stone-200 font-hipster' : (CATEGORY_COLORS as any)[event.category] || 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                    <div className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-bold border shrink-0 ${
+                      theme === 'hipster'
+                        ? 'bg-stone-50 text-stone-500 border-stone-200 font-hipster'
+                        : theme === 'notebook'
+                        ? 'bg-[#FAF7EE] text-[#4A3B32] border-[#4A3B32]/30 font-notebook'
+                        : (CATEGORY_COLORS as any)[event.category] || 'bg-slate-50 text-slate-600 border-slate-200'
+                    }`}>
                         <span>{getCategoryIcon(event.category)}</span>
                         <span className="tracking-normal">{event.category}</span>
                     </div>
@@ -245,6 +328,8 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
                         className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border max-w-[140px] truncate ${
                           theme === 'handdrawn'
                             ? 'bg-[#FCFBF7] text-[#4B3F35] border-[#4B3F35]/20'
+                            : theme === 'notebook'
+                            ? 'bg-[#FFFDF8] text-[#4A3B32] border-[#4A3B32]/40'
                             : theme === 'hipster'
                             ? 'bg-stone-50 text-stone-500 border-stone-200 font-hipster'
                             : 'bg-slate-50 text-slate-600 border-slate-200/80'
@@ -259,11 +344,13 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
                     <div className={`flex items-center gap-1 text-[11px] font-bold mr-0.5 ${
                       theme === 'film'
                         ? 'film-date-stamp font-mono tracking-wider'
+                        : theme === 'notebook'
+                        ? 'text-[#8B7768] font-notebook'
                         : theme === 'hipster'
                         ? 'text-stone-500 font-hipster'
                         : 'text-slate-400'
                     }`}>
-                      <Clock size={12} className="opacity-70" style={{ color: theme === 'hipster' ? undefined : 'var(--brand-color)' }} /> {event.time}
+                      <Clock size={12} className="opacity-80" style={{ color: theme === 'hipster' ? undefined : theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }} /> {event.time}
                     </div>
                   )}
                   {!isReadOnly && (
@@ -273,7 +360,9 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
                         controls.start(e);
                       }}
                       onClick={(e) => e.stopPropagation()}
-                      className="p-1 text-slate-300 hover:text-slate-400 cursor-grab active:cursor-grabbing transition-colors touch-none flex items-center justify-center"
+                      className={`p-1 cursor-grab active:cursor-grabbing transition-colors touch-none flex items-center justify-center ${
+                        theme === 'notebook' ? 'text-[#8B7768]/60 hover:text-[#4A3B32]' : 'text-slate-300 hover:text-slate-400'
+                      }`}
                     >
                       <GripVertical size={14} />
                     </div>
@@ -281,7 +370,13 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
                 </div>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <h3 className={`text-[14px] font-bold leading-snug tracking-normal min-w-0 flex-1 ${theme === 'hipster' ? 'text-stone-700 font-hipster' : 'text-slate-800'}`}>
+              <h3 className={`text-[14px] font-bold leading-snug tracking-normal min-w-0 flex-1 ${
+                theme === 'hipster'
+                  ? 'text-stone-700 font-hipster'
+                  : theme === 'notebook'
+                  ? 'text-[#4A3B32] font-notebook'
+                  : 'text-slate-800'
+              }`}>
                 {event.location}
               </h3>
               <a
@@ -293,6 +388,8 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
                 className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold transition-all active:scale-95 border ${
                   theme === 'handdrawn'
                     ? 'bg-[#FCFBF7] border-[#4B3F35]/20 text-[#4B3F35] hover:bg-amber-50'
+                    : theme === 'notebook'
+                    ? 'bg-[#FFFDF8] border-[1.5px] border-[#4A3B32] text-[#4A3B32] shadow-[1.5px_1.5px_0px_#4A3B32]'
                     : theme === 'hipster'
                     ? 'bg-stone-50 border-stone-200 text-stone-500 font-hipster hover:bg-stone-100'
                     : 'bg-sky-50/80 border-sky-100 text-sky-600 hover:bg-sky-100'
@@ -306,7 +403,13 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
               <div className="mt-1.5">
                 <p
                   ref={notesRef}
-                  className={`text-xs font-medium whitespace-pre-line leading-relaxed break-words ${!isNotesExpanded ? 'line-clamp-1' : ''} ${theme === 'hipster' ? 'text-stone-500 font-hipster' : 'text-slate-400'}`}
+                  className={`text-xs font-medium whitespace-pre-line leading-relaxed break-words ${!isNotesExpanded ? 'line-clamp-1' : ''} ${
+                    theme === 'hipster'
+                      ? 'text-stone-500 font-hipster'
+                      : theme === 'notebook'
+                      ? 'text-[#8B7768]'
+                      : 'text-slate-400'
+                  }`}
                 >
                   {event.notes}
                 </p>
@@ -318,7 +421,7 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
                       setIsNotesExpanded(prev => !prev);
                     }}
                     className="mt-1 text-[11px] font-bold hover:opacity-80 transition-opacity inline-flex items-center gap-0.5"
-                    style={{ color: theme === 'hipster' ? '#78716c' : 'var(--brand-color)' }}
+                    style={{ color: theme === 'hipster' ? '#78716c' : theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }}
                   >
                     {isNotesExpanded ? '收合 ▴' : '展開備註 ▾'}
                   </button>
@@ -934,12 +1037,25 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
               id={`date-tab-${d.val}`}
               onClick={() => setSelectedDate(d.val)}
               className={`flex-shrink-0 flex flex-col items-center justify-center w-[48px] h-[62px] transition-all duration-300 relative ${
-                selectedDate === d.val
+                theme === 'notebook'
+                  ? selectedDate === d.val
+                    ? 'rounded-2xl border-2 border-[#4A3B32] text-[#4A3B32] shadow-[2px_2px_0px_#4A3B32] scale-105 z-10'
+                    : 'rounded-2xl bg-[#FFFDF8] border-[1.5px] border-[#4A3B32]/40 text-[#8B7768] opacity-90'
+                  : theme === 'pop'
+                  ? selectedDate === d.val
+                    ? 'rounded-[18px] border-2 border-[#3E3A39] text-[#3E3A39] shadow-none scale-105 z-10'
+                    : 'rounded-[18px] bg-[#FFFCF6] border-[1.5px] border-[#3E3A39]/35 text-[#7A736D] shadow-none opacity-90'
+                  : selectedDate === d.val
                   ? 'bg-white shadow-active scale-110 z-10'
                   : 'bg-white border border-slate-100 text-slate-300 shadow-sm opacity-60'
-              } ${theme === 'handdrawn' ? 'rounded-xl' : 'rounded-[18px]'}`}
+              } ${theme === 'handdrawn' ? 'rounded-xl' : theme === 'notebook' || theme === 'pop' ? '' : 'rounded-[18px]'}`}
+              style={
+                (theme === 'notebook' || theme === 'pop') && selectedDate === d.val
+                  ? { backgroundColor: 'var(--brand-color)' }
+                  : undefined
+              }
             >
-              {selectedDate === d.val && (
+              {selectedDate === d.val && theme !== 'notebook' && theme !== 'pop' && (
                 <div 
                   className="absolute inset-0 rounded-[inherit] border-2 pointer-events-none" 
                   style={{ borderColor: 'var(--brand-color)' }}
@@ -947,23 +1063,83 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
               )}
               {d.val === 'PRE_TRIP' ? (
                 <div className="flex flex-col items-center w-full px-1">
-                  <span className="text-[8px] font-black text-slate-400 mb-0.5 uppercase tracking-normal w-full text-center">PRE</span>
-                  <span className="text-xl leading-none" style={{ color: 'var(--brand-color)' }}>📝</span>
+                  <span className={`text-[8px] font-black mb-0.5 uppercase tracking-normal w-full text-center ${
+                    theme === 'notebook'
+                      ? selectedDate === d.val ? 'text-[#4A3B32]' : 'text-[#8B7768]'
+                      : theme === 'pop'
+                      ? selectedDate === d.val ? 'text-[#3E3A39]' : 'text-[#7A736D]'
+                      : 'text-slate-400'
+                  }`}>PRE</span>
+                  <span className="text-xl leading-none" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-color)' }}>📝</span>
                 </div>
               ) : d.val === 'ALL' ? (
                 <div className="flex flex-col items-center w-full px-1">
-                  <span className={`text-[8px] font-black mb-0.5 uppercase tracking-normal w-full text-center ${selectedDate === 'ALL' ? '' : 'text-slate-400'}`} style={{ color: selectedDate === 'ALL' ? 'var(--brand-color)' : undefined }}>ALL</span>
+                  <span
+                    className={`text-[8px] font-black mb-0.5 uppercase tracking-normal w-full text-center ${
+                      theme === 'notebook'
+                        ? selectedDate === 'ALL' ? 'text-[#4A3B32]' : 'text-[#8B7768]'
+                        : theme === 'pop'
+                        ? selectedDate === 'ALL' ? 'text-[#3E3A39]' : 'text-[#7A736D]'
+                        : selectedDate === 'ALL' ? '' : 'text-slate-400'
+                    }`}
+                    style={{ color: theme !== 'notebook' && theme !== 'pop' && selectedDate === 'ALL' ? 'var(--brand-color)' : undefined }}
+                  >ALL</span>
                   <span className="text-base leading-none">🗺️</span>
-                  <span className="text-[8px] font-black text-slate-400 leading-none mt-0.5">總覽</span>
+                  <span className={`text-[8px] font-black leading-none mt-0.5 ${
+                    theme === 'notebook'
+                      ? selectedDate === 'ALL' ? 'text-[#4A3B32]' : 'text-[#8B7768]'
+                      : theme === 'pop'
+                      ? selectedDate === 'ALL' ? 'text-[#3E3A39]' : 'text-[#7A736D]'
+                      : 'text-slate-400'
+                  }`}>總覽</span>
                 </div>
               ) : (
                 <>
-                  <span className={`text-[8px] font-black text-slate-300 mb-0.5 uppercase tracking-tighter ${theme === 'film' ? 'font-mono tracking-widest' : ''}`}>DAY</span>
-                  <span className={`text-[16px] font-black leading-tight ${theme === 'film' ? 'font-mono tracking-wider' : ''} ${selectedDate === d.val ? '' : 'text-slate-300'}`} style={{ color: selectedDate === d.val ? 'var(--brand-color)' : undefined }}>{d.display}</span>
+                  <span className={`text-[8px] font-black mb-0.5 uppercase tracking-tighter ${
+                    theme === 'film'
+                      ? 'font-mono tracking-widest text-slate-300'
+                      : theme === 'notebook'
+                      ? selectedDate === d.val ? 'text-[#4A3B32]/80' : 'text-[#8B7768]/80'
+                      : theme === 'pop'
+                      ? selectedDate === d.val ? 'text-[#3E3A39]/80' : 'text-[#7A736D]/80'
+                      : 'text-slate-300'
+                  }`}>DAY</span>
+                  <span
+                    className={`text-[16px] font-black leading-tight ${theme === 'film' ? 'font-mono tracking-wider' : ''} ${
+                      theme === 'notebook'
+                        ? selectedDate === d.val ? 'text-[#4A3B32]' : 'text-[#8B7768]'
+                        : theme === 'pop'
+                        ? selectedDate === d.val ? 'text-[#3E3A39]' : 'text-[#7A736D]'
+                        : selectedDate === d.val ? '' : 'text-slate-300'
+                    }`}
+                    style={{ color: theme !== 'notebook' && theme !== 'pop' && selectedDate === d.val ? 'var(--brand-color)' : undefined }}
+                  >{d.display}</span>
                   <span className={`text-[8px] font-black leading-none mt-0.5 whitespace-nowrap ${theme === 'film' ? 'film-date-stamp font-mono tracking-wider' : ''}`}>
-                    <span className={theme === 'film' ? '' : 'text-slate-400'} style={theme === 'film' ? { color: 'var(--brand-color)' } : undefined}>{d.date}</span>
+                    <span
+                      className={
+                        theme === 'film'
+                          ? ''
+                          : theme === 'notebook'
+                          ? selectedDate === d.val ? 'text-[#4A3B32]' : 'text-[#8B7768]'
+                          : theme === 'pop'
+                          ? selectedDate === d.val ? 'text-[#3E3A39]' : 'text-[#7A736D]'
+                          : 'text-slate-400'
+                      }
+                      style={theme === 'film' ? { color: 'var(--brand-color)' } : undefined}
+                    >{d.date}</span>
                     {d.weekday && (
-                      <span className={`ml-0.5 ${theme === 'film' ? '' : d.isWeekend ? 'text-amber-600' : 'text-slate-400'}`} style={theme === 'film' ? { color: 'var(--brand-color)' } : undefined}>
+                      <span
+                        className={`ml-0.5 ${
+                          theme === 'film'
+                            ? ''
+                            : theme === 'notebook'
+                            ? selectedDate === d.val ? 'text-[#4A3B32]' : d.isWeekend ? 'text-rose-500' : 'text-[#8B7768]'
+                            : theme === 'pop'
+                            ? selectedDate === d.val ? 'text-[#3E3A39]' : d.isWeekend ? 'text-rose-500' : 'text-[#7A736D]'
+                            : d.isWeekend ? 'text-amber-600' : 'text-slate-400'
+                        }`}
+                        style={theme === 'film' ? { color: 'var(--brand-color)' } : undefined}
+                      >
                         {d.weekday}
                       </span>
                     )}
@@ -982,8 +1158,19 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
       >
         {selectedDate === 'PRE_TRIP' ? (
              <div className="space-y-3 pt-2">
-                 <div className="bg-white p-5 rounded-3xl shadow-soft border border-slate-50">
-                     <h3 className="text-base font-bold text-slate-800 mb-4">行前準備</h3>
+                 <div className={
+                   theme === 'notebook'
+                     ? 'bg-white p-5 pt-6 rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] relative mt-1'
+                     : 'bg-white p-5 rounded-3xl shadow-soft border border-slate-50'
+                 }>
+                     {theme === 'notebook' && (
+                       <div
+                         aria-hidden="true"
+                         className="notebook-washi-tape absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-4 rounded-[2px] -rotate-1 pointer-events-none"
+                         style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.58)' }}
+                       />
+                     )}
+                     <h3 className={`text-base font-bold mb-4 ${theme === 'notebook' ? 'text-[#4A3B32] font-notebook' : 'text-slate-800'}`}>行前準備</h3>
                       <form onSubmit={handleAddPreTripTask} className={`mb-4 ${isReadOnly ? 'hidden' : ''}`}>
                         <div className="relative">
                           <input 
@@ -991,9 +1178,15 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                              placeholder="準備事項..." 
                              value={newTaskTitle}
                              onChange={e => setNewTaskTitle(e.target.value)}
-                             className="w-full pl-4 pr-12 py-3 rounded-xl bg-slate-50 border-none outline-none text-xs font-bold"
+                             className={`w-full pl-4 pr-12 py-3 rounded-xl outline-none text-xs font-bold ${
+                               theme === 'notebook'
+                                 ? 'bg-[#FAF7EE] border-[1.5px] border-[#4A3B32]/40 text-[#4A3B32] placeholder:text-[#8B7768]/60'
+                                 : 'bg-slate-50 border-none'
+                             }`}
                           />
-                          <button type="submit" className="absolute right-1.5 top-1.5 w-8 h-8 rounded-lg flex items-center justify-center shadow-active" style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}>
+                          <button type="submit" className={`absolute right-1.5 top-1.5 w-8 h-8 rounded-lg flex items-center justify-center ${
+                            theme === 'notebook' ? 'border-[1.5px] border-[#4A3B32] shadow-[1.5px_1.5px_0px_#4A3B32]' : 'shadow-active'
+                          }`} style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}>
                              <Plus size={18} />
                           </button>
                         </div>
@@ -1101,6 +1294,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                 className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all active:scale-95 disabled:opacity-60 ${
                   theme === 'handdrawn'
                     ? 'bg-[#FFFDF7] border-[#4B3F35]/25 text-[#4B3F35] shadow-[2px_2px_0_0_rgba(75,63,53,0.08)]'
+                    : theme === 'notebook'
+                    ? 'bg-[#FFFDF8] border-2 border-[#4A3B32] text-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]'
                     : theme === 'hipster'
                     ? 'bg-white border-stone-200 text-stone-600 font-hipster'
                     : 'bg-white border-slate-200/80 text-slate-700 shadow-xs hover:bg-slate-50'
@@ -1120,20 +1315,29 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
             {/* Compact Stay Info Strip */}
             {stayEvents.length > 0 && (
               <div
-                className={`mb-2.5 transition-all overflow-hidden ${
+                className={`mb-3 transition-all ${
                   theme === 'hipster'
-                    ? 'bg-white border border-stone-200 shadow-sm'
+                    ? 'bg-white border border-stone-200 shadow-sm overflow-hidden'
                     : theme === 'handdrawn'
-                    ? 'bg-[#FFFDF7] border-[1.5px] border-[#4B3F35]/20 rounded-xl shadow-[3px_3px_0_0_rgba(75,63,53,0.05)]'
+                    ? 'bg-[#FFFDF7] border-[1.5px] border-[#4B3F35]/20 rounded-xl shadow-[3px_3px_0_0_rgba(75,63,53,0.05)] overflow-hidden'
+                    : theme === 'notebook'
+                    ? 'bg-white rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] relative mt-2 overflow-visible'
                     : theme === 'y2k'
-                    ? 'y2k-window-card bg-white'
+                    ? 'y2k-window-card bg-white overflow-hidden'
                     : theme === 'film'
-                    ? 'film-print-card bg-white'
-                    : 'bg-white rounded-2xl border border-indigo-100/80 shadow-[0_3px_12px_rgba(0,0,0,0.03)]'
+                    ? 'film-print-card bg-white overflow-hidden'
+                    : 'bg-white rounded-2xl border border-indigo-100/80 shadow-[0_3px_12px_rgba(0,0,0,0.03)] overflow-hidden'
                 }`}
               >
                 {theme === 'y2k' && <Y2KWindowTitleBar label="HOTEL_INFO.TXT" />}
                 {theme === 'film' && <FilmSprocketBar />}
+                {theme === 'notebook' && (
+                  <div
+                    aria-hidden="true"
+                    className="notebook-washi-tape absolute -top-2 left-1/2 -translate-x-1/2 w-14 h-3.5 rounded-[2px] -rotate-1 pointer-events-none"
+                    style={{ backgroundColor: 'rgba(142, 197, 232, 0.58)' }}
+                  />
+                )}
                 <div className="p-3 divide-y divide-slate-100/80">
                   {stayEvents.map((stay) => {
                     const addressText = stay.address?.trim() || '';
@@ -1216,36 +1420,68 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
             )}
 
             {/* Spacious Daily Itinerary Cards (One Stop Per Row) */}
-            {tripDaysOverview.map((day) => (
+            {tripDaysOverview.map((day, dayIdx) => (
               <div
                 key={day.val}
                 onClick={() => setSelectedDate(day.val)}
-                className={`mb-3 last:mb-0 cursor-pointer active:scale-[0.99] transition-all overflow-hidden ${
+                className={`mb-3 last:mb-0 cursor-pointer active:scale-[0.99] transition-all ${
                   theme === 'hipster'
-                    ? 'bg-white border border-stone-100 shadow-sm'
+                    ? 'bg-white border border-stone-100 shadow-sm overflow-hidden'
                     : theme === 'handdrawn'
-                    ? 'bg-white border-[1.5px] border-[#4B3F35]/15 rounded-xl shadow-[3px_3px_0_0_rgba(75,63,53,0.04)]'
+                    ? 'bg-white border-[1.5px] border-[#4B3F35]/15 rounded-xl shadow-[3px_3px_0_0_rgba(75,63,53,0.04)] overflow-hidden'
+                    : theme === 'notebook'
+                    ? 'bg-white rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] relative mt-2.5 overflow-visible'
+                    : theme === 'pop'
+                    ? 'bg-white rounded-[22px] border-[2.5px] border-[#3E3A39] shadow-none overflow-hidden'
                     : theme === 'y2k'
-                    ? 'y2k-window-card bg-white'
+                    ? 'y2k-window-card bg-white overflow-hidden'
                     : theme === 'film'
-                    ? 'film-print-card bg-white'
-                    : 'bg-white rounded-2xl border border-slate-100 shadow-[0_4px_16px_rgba(0,0,0,0.03)]'
+                    ? 'film-print-card bg-white overflow-hidden'
+                    : 'bg-white rounded-2xl border border-slate-100 shadow-[0_4px_16px_rgba(0,0,0,0.03)] overflow-hidden'
                 }`}
               >
                 {theme === 'y2k' && <Y2KWindowTitleBar label={`DAY_${day.display}.WIN`} />}
                 {theme === 'film' && <FilmSprocketBar />}
-                <div className="p-3.5">
-                <div className="flex items-center justify-between mb-2.5 pb-1.5 border-b border-slate-100/80">
+                {theme === 'notebook' && (
+                  <div
+                    aria-hidden="true"
+                    className="notebook-washi-tape absolute -top-2 left-1/2 -translate-x-1/2 w-12 h-3.5 rounded-[2px] pointer-events-none"
+                    style={{
+                      backgroundColor: NOTEBOOK_TAPE_COLORS[dayIdx % NOTEBOOK_TAPE_COLORS.length],
+                      transform: `rotate(${dayIdx % 2 === 0 ? '-1.5deg' : '1.5deg'})`,
+                    }}
+                  />
+                )}
+                <div className={theme === 'notebook' ? 'p-3.5 pt-4' : 'p-3.5'}>
+                <div className={`flex items-center justify-between mb-2.5 pb-1.5 border-b ${
+                  theme === 'notebook'
+                    ? 'border-dashed border-[#4A3B32]/25'
+                    : theme === 'pop'
+                    ? 'border-[#3E3A39]/15'
+                    : 'border-slate-100/80'
+                }`}>
                   <div className="flex items-center gap-2">
                     <span
-                      className={`text-[10px] font-black px-2 py-0.5 rounded-md uppercase tracking-wider ${theme === 'film' ? 'font-mono' : ''}`}
-                      style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)', color: 'var(--brand-color)' }}
+                      className={`text-[10px] font-black px-2 py-0.5 uppercase tracking-wider ${
+                        theme === 'pop' ? 'rounded-full' : 'rounded-md'
+                      } ${theme === 'film' ? 'font-mono' : ''}`}
+                      style={
+                        theme === 'notebook'
+                          ? { backgroundColor: 'var(--brand-color)', color: '#4A3B32', border: '1.5px solid #4A3B32' }
+                          : theme === 'pop'
+                          ? { backgroundColor: 'var(--brand-color)', color: '#3E3A39', border: '1.5px solid #3E3A39' }
+                          : { backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)', color: 'var(--brand-color)' }
+                      }
                     >
                       DAY {day.display}
                     </span>
                     <span className={`text-xs font-bold ${
                       theme === 'film'
                         ? 'film-date-stamp font-mono tracking-wider'
+                        : theme === 'notebook'
+                        ? 'text-[#4A3B32] font-notebook'
+                        : theme === 'pop'
+                        ? 'text-[#3E3A39]'
                         : theme === 'hipster'
                         ? 'text-stone-500 font-hipster'
                         : 'text-slate-500'
@@ -1341,20 +1577,39 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
               const currentDayTheme = (dayThemes[selectedDate] || '').trim();
 
               return (
-                <div className="mb-2.5 flex items-center gap-2">
+                <div className={`mb-2.5 flex items-center gap-2 ${theme === 'notebook' ? 'mt-2' : ''}`}>
                   <div
-                    className={`flex-1 min-w-0 px-3 py-2 flex items-center gap-2 transition-all ${
+                    className={`flex-1 min-w-0 px-3 py-2 flex items-center gap-2 transition-all relative ${
                       theme === 'handdrawn'
                         ? 'bg-white border-[1.5px] border-[#4B3F35]/15 rounded-xl shadow-[2px_2px_0_0_rgba(75,63,53,0.04)]'
+                        : theme === 'notebook'
+                        ? 'rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32] pt-2.5'
+                        : theme === 'pop'
+                        ? 'rounded-[22px] bg-[#FFFFFF] border-[2.5px] border-[#3E3A39] shadow-none'
                         : theme === 'hipster'
                         ? 'bg-white border border-stone-200 shadow-xs'
                         : 'bg-white rounded-2xl border border-slate-100 shadow-xs'
                     }`}
+                    style={
+                      theme === 'notebook'
+                        ? {
+                            background:
+                              'linear-gradient(0deg, rgba(var(--brand-color-rgb), 0.22), rgba(var(--brand-color-rgb), 0.22)), #FFFDF8',
+                          }
+                        : undefined
+                    }
                   >
+                    {theme === 'notebook' && (
+                      <div
+                        aria-hidden="true"
+                        className="notebook-washi-tape absolute -top-2 left-1/2 -translate-x-1/2 w-12 h-3 rounded-[2px] -rotate-1 pointer-events-none"
+                        style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.65)' }}
+                      />
+                    )}
                     <Sparkles
                       size={13}
                       className="shrink-0"
-                      style={{ color: theme === 'hipster' ? '#78716c' : 'var(--brand-color)' }}
+                      style={{ color: theme === 'hipster' ? '#78716c' : theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-color)' }}
                     />
 
                     {isEditingDayTheme ? (
@@ -1404,18 +1659,28 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                         disabled={isReadOnly}
                         className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 text-left group ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
                       >
-                        <span className={`text-xs font-bold leading-snug break-words ${theme === 'hipster' ? 'text-stone-700 font-hipster' : 'text-slate-700'}`}>
+                        <span className={`text-xs font-bold leading-snug break-words ${
+                          theme === 'hipster'
+                            ? 'text-stone-700 font-hipster'
+                            : theme === 'notebook'
+                            ? 'text-[#4A3B32] font-notebook'
+                            : theme === 'pop'
+                            ? 'text-[#3E3A39]'
+                            : 'text-slate-700'
+                        }`}>
                           {currentDayTheme}
                         </span>
                         {!isReadOnly && (
-                          <Pencil size={11} className="text-slate-300 group-hover:text-slate-500 shrink-0 transition-colors" />
+                          <Pencil size={11} className={theme === 'notebook' ? 'text-[#8B7768] group-hover:text-[#4A3B32] shrink-0 transition-colors' : theme === 'pop' ? 'text-[#7A736D] group-hover:text-[#3E3A39] shrink-0 transition-colors' : 'text-slate-300 group-hover:text-slate-500 shrink-0 transition-colors'} />
                         )}
                       </button>
                     ) : !isReadOnly ? (
                       <button
                         type="button"
                         onClick={startEditingDayTheme}
-                        className="flex-1 min-w-0 flex items-center justify-start gap-1 text-[11px] font-bold text-slate-400 hover:text-slate-600 transition-colors cursor-pointer truncate"
+                        className={`flex-1 min-w-0 flex items-center justify-start gap-1 text-[11px] font-bold transition-colors cursor-pointer truncate ${
+                          theme === 'notebook' ? 'text-[#8B7768] hover:text-[#4A3B32]' : theme === 'pop' ? 'text-[#7A736D] hover:text-[#3E3A39]' : 'text-slate-400 hover:text-slate-600'
+                        }`}
                       >
                         <span className="truncate">+ 今日主題</span>
                       </button>
@@ -1432,12 +1697,16 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                       className={`shrink-0 px-2.5 py-2 text-[11px] font-bold flex items-center gap-1 whitespace-nowrap active:scale-95 transition-all border ${
                         theme === 'handdrawn'
                           ? 'rounded-xl bg-white border-[1.5px] border-[#4B3F35]/20 text-[#4B3F35] shadow-[2px_2px_0_0_rgba(75,63,53,0.06)]'
+                          : theme === 'notebook'
+                          ? 'rounded-2xl bg-[#FFFDF8] border-2 border-[#4A3B32] text-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]'
+                          : theme === 'pop'
+                          ? 'rounded-full bg-[#FCEBC0] border-2 border-[#3E3A39] text-[#3E3A39] shadow-none'
                           : theme === 'hipster'
                           ? 'bg-white border-stone-200 text-stone-500 font-hipster shadow-xs'
                           : 'rounded-2xl bg-white border-slate-100 text-slate-500 shadow-xs'
                       }`}
                     >
-                      <MapIcon size={13} style={{ color: theme === 'hipster' ? undefined : 'var(--brand-color)' }} />
+                      <MapIcon size={13} style={{ color: theme === 'hipster' ? undefined : theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-color)' }} />
                       <span>導覽圖</span>
                     </button>
                   )}
@@ -1447,16 +1716,57 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
 
             {selectedDate === startDate && (() => {
               const timezoneDiffNotice = getTimezoneDiffNotice(tripCountry, tripCity);
+              const offsetHours = getTimezoneOffsetHours(tripCountry, tripCity);
+              const departureDuration = formatFlightDuration(
+                flightInfo.departure?.time,
+                flightInfo.departure?.arrivalTime,
+                offsetHours,
+                'outbound'
+              );
               return (
               <div 
                 onClick={() => !isReadOnly && openFlightEdit('departure')}
-                className={`${theme === 'handdrawn' ? 'rounded-xl' : 'rounded-[24px]'} bg-white border-2 border-dashed border-sky-400/20 p-4 shadow-soft relative overflow-hidden mt-1 mb-4 ${isReadOnly ? 'cursor-default' : 'cursor-pointer hover:border-sky-400/40'} transition-colors group`}
+                className={`${
+                  theme === 'notebook'
+                    ? 'rounded-2xl bg-[#EEF7FD] border-2 border-[#4A3B32] p-4 pt-5 shadow-[3px_3px_0px_#4A3B32] relative overflow-visible mt-3 mb-5'
+                    : theme === 'pop'
+                    ? 'rounded-[22px] bg-[#FBE7E2] border-[2.5px] border-[#3E3A39] p-4 shadow-none relative overflow-hidden mt-1 mb-4'
+                    : `${theme === 'handdrawn' ? 'rounded-xl' : 'rounded-[24px]'} bg-white border-2 border-dashed border-sky-400/20 p-4 shadow-soft relative overflow-hidden mt-1 mb-4`
+                } ${isReadOnly ? 'cursor-default' : theme === 'notebook' || theme === 'pop' ? 'cursor-pointer' : 'cursor-pointer hover:border-sky-400/40'} transition-colors group`}
               >
+                {theme === 'notebook' && (
+                  <div
+                    aria-hidden="true"
+                    className="notebook-washi-tape absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-4 rounded-[2px] -rotate-1 pointer-events-none"
+                    style={{ backgroundColor: 'rgba(142, 197, 232, 0.65)' }}
+                  />
+                )}
                 <div className="flex justify-between items-center mb-4">
-                  <div className="border text-[10px] font-bold px-3 py-0.5 rounded-full uppercase tracking-tighter" style={{ backgroundColor: 'var(--brand-color)', borderColor: 'rgba(var(--brand-color-rgb), 0.3)', color: 'var(--brand-text)' }}>出發航班</div>
-                  <div className="text-[10px] font-black uppercase flex items-center gap-1.5" style={{ color: 'var(--brand-color)' }}>
+                  <div
+                    className={`border text-[10px] font-bold px-3 py-0.5 rounded-full uppercase tracking-tighter ${
+                      theme === 'notebook'
+                        ? 'border-[1.5px] border-[#4A3B32] text-[#4A3B32]'
+                        : theme === 'pop'
+                        ? 'border-[1.5px] border-[#3E3A39] text-[#3E3A39]'
+                        : ''
+                    }`}
+                    style={
+                      theme === 'notebook'
+                        ? { backgroundColor: 'var(--brand-color)', boxShadow: '1.5px 1.5px 0px #4A3B32' }
+                        : theme === 'pop'
+                        ? { backgroundColor: '#FFFCF6', boxShadow: 'none' }
+                        : { backgroundColor: 'var(--brand-color)', borderColor: 'rgba(var(--brand-color-rgb), 0.3)', color: 'var(--brand-text)' }
+                    }
+                  >出發航班</div>
+                  <div className="text-[10px] font-black uppercase flex items-center gap-1.5" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-color)' }}>
                     {flightInfo.departure?.baggageWeight && (
-                      <div className="flex items-center gap-1 px-2 py-0.5 bg-slate-50 rounded-lg text-[9px] font-black text-slate-400">
+                      <div className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black ${
+                        theme === 'notebook'
+                          ? 'bg-white border border-[#4A3B32]/30 text-[#4A3B32]'
+                          : theme === 'pop'
+                          ? 'bg-[#FFFCF6] border-[1.5px] border-[#3E3A39] text-[#3E3A39]'
+                          : 'bg-slate-50 text-slate-400'
+                      }`}>
                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><rect width="16" height="13" x="4" y="7" rx="2"/><path d="M9 7V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v3"/></svg>
                          {flightInfo.departure.baggageWeight}kg
                       </div>
@@ -1466,27 +1776,64 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                 </div>
                 <div className="flex items-center justify-between px-1 mb-2">
                   <div className="text-center">
-                    <h4 className="text-2xl font-bold text-slate-700">{flightInfo.departure?.from || 'TPE'}</h4>
-                    <div className="bg-slate-50 px-2 py-0.5 rounded-full text-[9px] text-slate-400 mt-1 font-bold">{flightInfo.departure?.time || '00:00'}</div>
+                    <h4 className={`text-2xl font-bold ${theme === 'notebook' ? 'text-[#4A3B32]' : theme === 'pop' ? 'text-[#3E3A39]' : 'text-slate-700'}`}>{flightInfo.departure?.from || 'TPE'}</h4>
+                    <div className={`px-2 py-0.5 rounded-full text-[9px] mt-1 font-bold ${
+                      theme === 'notebook'
+                        ? 'bg-white border border-[#4A3B32]/30 text-[#4A3B32]'
+                        : theme === 'pop'
+                        ? 'bg-[#FFFCF6] border-[1.5px] border-[#3E3A39] text-[#3E3A39]'
+                        : 'bg-slate-50 text-slate-400'
+                    }`}>{flightInfo.departure?.time || '00:00'}</div>
                   </div>
                   <div className="flex-1 flex flex-col items-center px-3 relative">
-                    <Plane size={14} className="mb-1 rotate-45" style={{ color: 'var(--brand-color)' }} />
-                    <div className="w-full h-[1px] flex items-center justify-between" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.2)' }}>
-                       <div className="w-1.5 h-1.5 rounded-full -ml-0.5" style={{ backgroundColor: 'var(--brand-color)' }}></div>
-                       <div className="w-1.5 h-1.5 rounded-full -mr-0.5" style={{ backgroundColor: 'var(--brand-color)' }}></div>
+                    <div className="animate-gentle-float mb-1 flex items-center justify-center">
+                      <Plane size={14} className="rotate-45" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-color)' }} />
                     </div>
-                    <div className="flex gap-2 items-center mt-1">
-                      <span className="text-[8px] text-slate-300 font-bold tracking-wider uppercase">{flightInfo.departure?.flightNo || '---'}</span>
+                    {theme === 'notebook' ? (
+                      <div className="w-full border-t-2 border-dashed border-[#4A3B32]/40 flex items-center justify-between relative h-0">
+                        <div className="w-1.5 h-1.5 rounded-full -ml-0.5 -mt-[4px] bg-[#4A3B32]"></div>
+                        <div className="w-1.5 h-1.5 rounded-full -mr-0.5 -mt-[4px] bg-[#4A3B32]"></div>
+                      </div>
+                    ) : theme === 'pop' ? (
+                      <div className="w-full border-t-2 border-dashed border-[#3E3A39]/40 flex items-center justify-between relative h-0">
+                        <div className="w-1.5 h-1.5 rounded-full -ml-0.5 -mt-[4px] bg-[#3E3A39]"></div>
+                        <div className="w-1.5 h-1.5 rounded-full -mr-0.5 -mt-[4px] bg-[#3E3A39]"></div>
+                      </div>
+                    ) : (
+                      <div className="w-full h-[1px] flex items-center justify-between" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.2)' }}>
+                         <div className="w-1.5 h-1.5 rounded-full -ml-0.5" style={{ backgroundColor: 'var(--brand-color)' }}></div>
+                         <div className="w-1.5 h-1.5 rounded-full -mr-0.5" style={{ backgroundColor: 'var(--brand-color)' }}></div>
+                      </div>
+                    )}
+                    <div className="flex gap-2 items-center mt-1.5">
+                      <span className={`text-[8px] font-bold tracking-wider uppercase ${theme === 'notebook' ? 'text-[#8B7768]' : theme === 'pop' ? 'text-[#7A736D]' : 'text-slate-300'}`}>{flightInfo.departure?.flightNo || '---'}</span>
                     </div>
+                    {departureDuration && (
+                      <span className={`text-[10px] font-bold mt-0.5 tabular-nums whitespace-nowrap ${theme === 'notebook' ? 'text-[#4A3B32]' : theme === 'pop' ? 'text-[#3E3A39]' : 'text-slate-400'}`}>
+                        {departureDuration}
+                      </span>
+                    )}
                   </div>
                   <div className="text-center">
-                    <h4 className="text-2xl font-bold text-slate-700">{flightInfo.departure?.to || 'ICN'}</h4>
-                    <div className="bg-slate-50 px-2 py-0.5 rounded-full text-[9px] text-slate-400 mt-1 font-bold">{flightInfo.departure?.arrivalTime || '---'}</div>
+                    <h4 className={`text-2xl font-bold ${theme === 'notebook' ? 'text-[#4A3B32]' : theme === 'pop' ? 'text-[#3E3A39]' : 'text-slate-700'}`}>{flightInfo.departure?.to || 'ICN'}</h4>
+                    <div className={`px-2 py-0.5 rounded-full text-[9px] mt-1 font-bold ${
+                      theme === 'notebook'
+                        ? 'bg-white border border-[#4A3B32]/30 text-[#4A3B32]'
+                        : theme === 'pop'
+                        ? 'bg-[#FFFCF6] border-[1.5px] border-[#3E3A39] text-[#3E3A39]'
+                        : 'bg-slate-50 text-slate-400'
+                    }`}>{flightInfo.departure?.arrivalTime || '---'}</div>
                   </div>
                 </div>
                 {timezoneDiffNotice && (
-                  <div className="mt-2.5 pt-2 border-t border-slate-100/80 flex items-center justify-center">
-                    <span className="text-[10px] font-bold text-slate-500 tracking-wide">
+                  <div className={`mt-2.5 pt-2 border-t flex items-center justify-center ${
+                    theme === 'notebook'
+                      ? 'border-dashed border-[#4A3B32]/25'
+                      : theme === 'pop'
+                      ? 'border-dashed border-[#3E3A39]/25'
+                      : 'border-slate-100/80'
+                  }`}>
+                    <span className={`text-[10px] font-bold tracking-wide ${theme === 'notebook' ? 'text-[#8B7768]' : theme === 'pop' ? 'text-[#7A736D]' : 'text-slate-500'}`}>
                       {timezoneDiffNotice}
                     </span>
                   </div>
@@ -1495,16 +1842,58 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
               );
             })()}
 
-            {selectedDate === endDate && (
+            {selectedDate === endDate && (() => {
+              const offsetHours = getTimezoneOffsetHours(tripCountry, tripCity);
+              const returnDuration = formatFlightDuration(
+                flightInfo.return?.time,
+                flightInfo.return?.arrivalTime,
+                offsetHours,
+                'inbound'
+              );
+              return (
               <div 
                 onClick={() => !isReadOnly && openFlightEdit('return')}
-                className={`${theme === 'handdrawn' ? 'rounded-xl' : 'rounded-[24px]'} bg-white border-2 border-dashed border-rose-400/20 p-4 shadow-soft relative overflow-hidden mt-1 mb-4 ${isReadOnly ? 'cursor-default' : 'cursor-pointer hover:border-rose-400/40'} transition-colors group`}
+                className={`${
+                  theme === 'notebook'
+                    ? 'rounded-2xl bg-[#FDF0F3] border-2 border-[#4A3B32] p-4 pt-5 shadow-[3px_3px_0px_#4A3B32] relative overflow-visible mt-3 mb-5'
+                    : theme === 'pop'
+                    ? 'rounded-[22px] bg-[#E3F2F9] border-[2.5px] border-[#3E3A39] p-4 shadow-none relative overflow-hidden mt-1 mb-4'
+                    : `${theme === 'handdrawn' ? 'rounded-xl' : 'rounded-[24px]'} bg-white border-2 border-dashed border-rose-400/20 p-4 shadow-soft relative overflow-hidden mt-1 mb-4`
+                } ${isReadOnly ? 'cursor-default' : theme === 'notebook' || theme === 'pop' ? 'cursor-pointer' : 'cursor-pointer hover:border-rose-400/40'} transition-colors group`}
               >
+                {theme === 'notebook' && (
+                  <div
+                    aria-hidden="true"
+                    className="notebook-washi-tape absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-4 rounded-[2px] rotate-1 pointer-events-none"
+                    style={{ backgroundColor: 'rgba(242, 156, 176, 0.65)' }}
+                  />
+                )}
                 <div className="flex justify-between items-center mb-4">
-                  <div className="border text-[10px] font-bold px-3 py-0.5 rounded-full uppercase tracking-tighter" style={{ backgroundColor: 'var(--brand-color)', borderColor: 'rgba(var(--brand-color-rgb), 0.3)', color: 'var(--brand-text)' }}>回程航班</div>
-                  <div className="text-[10px] font-black uppercase flex items-center gap-1.5" style={{ color: 'var(--brand-color)' }}>
+                  <div
+                    className={`border text-[10px] font-bold px-3 py-0.5 rounded-full uppercase tracking-tighter ${
+                      theme === 'notebook'
+                        ? 'border-[1.5px] border-[#4A3B32] text-[#4A3B32]'
+                        : theme === 'pop'
+                        ? 'border-[1.5px] border-[#3E3A39] text-[#3E3A39]'
+                        : ''
+                    }`}
+                    style={
+                      theme === 'notebook'
+                        ? { backgroundColor: 'var(--brand-color)', boxShadow: '1.5px 1.5px 0px #4A3B32' }
+                        : theme === 'pop'
+                        ? { backgroundColor: '#FFFCF6', boxShadow: 'none' }
+                        : { backgroundColor: 'var(--brand-color)', borderColor: 'rgba(var(--brand-color-rgb), 0.3)', color: 'var(--brand-text)' }
+                    }
+                  >回程航班</div>
+                  <div className="text-[10px] font-black uppercase flex items-center gap-1.5" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-color)' }}>
                     {flightInfo.return?.baggageWeight && (
-                      <div className="flex items-center gap-1 px-2 py-0.5 bg-slate-50 rounded-lg text-[9px] font-black text-slate-400">
+                      <div className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black ${
+                        theme === 'notebook'
+                          ? 'bg-white border border-[#4A3B32]/30 text-[#4A3B32]'
+                          : theme === 'pop'
+                          ? 'bg-[#FFFCF6] border-[1.5px] border-[#3E3A39] text-[#3E3A39]'
+                          : 'bg-slate-50 text-slate-400'
+                      }`}>
                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><rect width="16" height="13" x="4" y="7" rx="2"/><path d="M9 7V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v3"/></svg>
                          {flightInfo.return.baggageWeight}kg
                       </div>
@@ -1514,32 +1903,67 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                 </div>
                 <div className="flex items-center justify-between px-1 mb-2">
                   <div className="text-center">
-                    <h4 className="text-2xl font-bold text-slate-700">{flightInfo.return?.from || 'ICN'}</h4>
-                    <div className="bg-slate-50 px-2 py-0.5 rounded-full text-[9px] text-slate-400 mt-1 font-bold">{flightInfo.return?.time || '00:00'}</div>
+                    <h4 className={`text-2xl font-bold ${theme === 'notebook' ? 'text-[#4A3B32]' : theme === 'pop' ? 'text-[#3E3A39]' : 'text-slate-700'}`}>{flightInfo.return?.from || 'ICN'}</h4>
+                    <div className={`px-2 py-0.5 rounded-full text-[9px] mt-1 font-bold ${
+                      theme === 'notebook'
+                        ? 'bg-white border border-[#4A3B32]/30 text-[#4A3B32]'
+                        : theme === 'pop'
+                        ? 'bg-[#FFFCF6] border-[1.5px] border-[#3E3A39] text-[#3E3A39]'
+                        : 'bg-slate-50 text-slate-400'
+                    }`}>{flightInfo.return?.time || '00:00'}</div>
                   </div>
                   <div className="flex-1 flex flex-col items-center px-3 relative">
-                    <Plane size={14} className="mb-1 rotate-45" style={{ color: 'var(--brand-color)' }} />
-                    <div className="w-full h-[1px] flex items-center justify-between" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.2)' }}>
-                       <div className="w-1.5 h-1.5 rounded-full -ml-0.5" style={{ backgroundColor: 'var(--brand-color)' }}></div>
-                       <div className="w-1.5 h-1.5 rounded-full -mr-0.5" style={{ backgroundColor: 'var(--brand-color)' }}></div>
+                    <div className="animate-gentle-float mb-1 flex items-center justify-center">
+                      <Plane size={14} className="rotate-45" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-color)' }} />
                     </div>
-                    <div className="flex gap-2 items-center mt-1">
-                      <span className="text-[8px] text-slate-300 font-bold tracking-wider uppercase">{flightInfo.return?.flightNo || '---'}</span>
+                    {theme === 'notebook' ? (
+                      <div className="w-full border-t-2 border-dashed border-[#4A3B32]/40 flex items-center justify-between relative h-0">
+                        <div className="w-1.5 h-1.5 rounded-full -ml-0.5 -mt-[4px] bg-[#4A3B32]"></div>
+                        <div className="w-1.5 h-1.5 rounded-full -mr-0.5 -mt-[4px] bg-[#4A3B32]"></div>
+                      </div>
+                    ) : theme === 'pop' ? (
+                      <div className="w-full border-t-2 border-dashed border-[#3E3A39]/40 flex items-center justify-between relative h-0">
+                        <div className="w-1.5 h-1.5 rounded-full -ml-0.5 -mt-[4px] bg-[#3E3A39]"></div>
+                        <div className="w-1.5 h-1.5 rounded-full -mr-0.5 -mt-[4px] bg-[#3E3A39]"></div>
+                      </div>
+                    ) : (
+                      <div className="w-full h-[1px] flex items-center justify-between" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.2)' }}>
+                         <div className="w-1.5 h-1.5 rounded-full -ml-0.5" style={{ backgroundColor: 'var(--brand-color)' }}></div>
+                         <div className="w-1.5 h-1.5 rounded-full -mr-0.5" style={{ backgroundColor: 'var(--brand-color)' }}></div>
+                      </div>
+                    )}
+                    <div className="flex gap-2 items-center mt-1.5">
+                      <span className={`text-[8px] font-bold tracking-wider uppercase ${theme === 'notebook' ? 'text-[#8B7768]' : theme === 'pop' ? 'text-[#7A736D]' : 'text-slate-300'}`}>{flightInfo.return?.flightNo || '---'}</span>
                     </div>
+                    {returnDuration && (
+                      <span className={`text-[10px] font-bold mt-0.5 tabular-nums whitespace-nowrap ${theme === 'notebook' ? 'text-[#4A3B32]' : theme === 'pop' ? 'text-[#3E3A39]' : 'text-slate-400'}`}>
+                        {returnDuration}
+                      </span>
+                    )}
                   </div>
                   <div className="text-center">
-                    <h4 className="text-2xl font-bold text-slate-700">{flightInfo.return?.to || 'TPE'}</h4>
-                    <div className="bg-slate-50 px-2 py-0.5 rounded-full text-[9px] text-slate-400 mt-1 font-bold">{flightInfo.return?.arrivalTime || '---'}</div>
+                    <h4 className={`text-2xl font-bold ${theme === 'notebook' ? 'text-[#4A3B32]' : theme === 'pop' ? 'text-[#3E3A39]' : 'text-slate-700'}`}>{flightInfo.return?.to || 'TPE'}</h4>
+                    <div className={`px-2 py-0.5 rounded-full text-[9px] mt-1 font-bold ${
+                      theme === 'notebook'
+                        ? 'bg-white border border-[#4A3B32]/30 text-[#4A3B32]'
+                        : theme === 'pop'
+                        ? 'bg-[#FFFCF6] border-[1.5px] border-[#3E3A39] text-[#3E3A39]'
+                        : 'bg-slate-50 text-slate-400'
+                    }`}>{flightInfo.return?.arrivalTime || '---'}</div>
                   </div>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
-            <div className={`relative ${theme === 'hipster' ? 'pl-8' : ''}`}>
+            <div className={`relative ${theme === 'hipster' ? 'pl-8' : theme === 'notebook' ? 'pl-7 pt-1' : ''}`}>
               {theme === 'hipster' && filteredEvents.length > 0 && (
                 <div className="absolute left-3 top-2 bottom-2 z-0 w-px bg-stone-300" />
               )}
-              <Reorder.Group axis="y" values={filteredEvents} onReorder={handleReorder} className={`relative z-10 space-y-3 ${isReadOnly ? 'pointer-events-none' : ''}`}>
+              {theme === 'notebook' && filteredEvents.length > 0 && (
+                <div className="absolute left-[11px] top-4 bottom-4 z-0 border-l-2 border-dashed border-[#4A3B32]/40 pointer-events-none" />
+              )}
+              <Reorder.Group axis="y" values={filteredEvents} onReorder={handleReorder} className={`relative z-10 ${theme === 'notebook' ? 'space-y-4' : 'space-y-3'} ${isReadOnly ? 'pointer-events-none' : ''}`}>
             {filteredEvents.map((event, idx) => (
                 <ScheduleEventItem 
                   key={event.id}
@@ -1571,10 +1995,25 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
           className={`absolute bottom-24 right-5 z-40 w-14 h-14 rounded-full flex items-center justify-center active:scale-90 transition-all ${
             theme === 'handdrawn'
               ? 'bg-[#4B3F35] text-white shadow-[3px_3px_0_0_rgba(75,63,53,0.25)] border-2 border-[#FCFBF7]'
+              : theme === 'notebook'
+              ? 'border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32]'
+              : theme === 'pop'
+              ? 'border-[2.5px] border-[#3E3A39] shadow-none'
               : 'shadow-xl'
           }`}
           style={
-            theme !== 'handdrawn'
+            theme === 'notebook'
+              ? {
+                  backgroundColor: 'var(--brand-color)',
+                  color: '#4A3B32',
+                }
+              : theme === 'pop'
+              ? {
+                  backgroundColor: 'var(--brand-color)',
+                  color: '#3E3A39',
+                  boxShadow: 'none',
+                }
+              : theme !== 'handdrawn'
               ? {
                   backgroundColor: 'var(--brand-color)',
                   color: 'var(--brand-text)',
