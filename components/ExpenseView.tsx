@@ -52,6 +52,12 @@ const CURRENCY_META: Record<string, { symbol: string; shortLabel: string; spaceA
   CNY: { symbol: '¥', shortLabel: '¥ 人民幣' },
 };
 
+const PAYMENT_METHODS = [
+  { value: '現金', label: '💵 現金' },
+  { value: '信用卡', label: '💳 信用卡' },
+  { value: '行動支付', label: '📱 行動支付' },
+] as const;
+
 const formatCurrencyAmount = (currency: string, amount: number): string => {
   const num = Number.isFinite(amount) ? amount : 0;
   const formatted = num.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -95,6 +101,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
   const [inputCurrency, setInputCurrency] = useState<string>(defaultCurrency);
   const [description, setDescription] = useState('');
   const [notes, setNotes] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<string>('');
   const [category, setCategory] = useState<string>(EventCategory.FOOD);
   const [payer, setPayer] = useState('');
   const [manuallyEditedIds, setManuallyEditedIds] = useState<Set<string>>(new Set());
@@ -383,6 +390,12 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
         timestamp: now 
       };
 
+      if (paymentMethod) {
+        data.paymentMethod = paymentMethod;
+      } else if (editingId) {
+        data.paymentMethod = '';
+      }
+
       if (finalCustomSplits !== null) {
         data.customSplits = finalCustomSplits;
       } else if (editingId) {
@@ -523,7 +536,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
   };
 
   const openAddModal = () => {
-    setEditingId(null); setAmountInput(''); setInputCurrency(defaultCurrency); setDescription(''); setNotes(''); setCategory(EventCategory.FOOD);
+    setEditingId(null); setAmountInput(''); setInputCurrency(defaultCurrency); setDescription(''); setNotes(''); setPaymentMethod(''); setCategory(EventCategory.FOOD);
     setNewDate(getLocalTodayStr()); setNewTime(getCurrentTime()); setIsAddingCategory(false);
     setIsCustomSplit(false); setCustomSplits({});
     setManuallyEditedIds(new Set());
@@ -549,7 +562,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
   const openEditModal = (exp: Expense) => {
     setEditingId(exp.id); setInputCurrency(exp.currency || defaultCurrency);
     setAmountInput(exp.amount ? exp.amount.toString() : (exp.currency === 'TWD' ? exp.amountTWD.toString() : (exp.amountKRW || exp.amountJPY || 0).toString()));
-    setDescription(exp.description); setNotes(exp.notes || ''); setCategory(exp.category); setPayer(exp.payerId);
+    setDescription(exp.description); setNotes(exp.notes || ''); setPaymentMethod(exp.paymentMethod || ''); setCategory(exp.category); setPayer(exp.payerId);
     setSelectedSplits(exp.splitWithIds || []); setNewDate(exp.date); setNewTime(exp.time || '00:00');
     setIsAddingCategory(false);
     setManuallyEditedIds(new Set());
@@ -712,10 +725,21 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                                     <div className={`text-sm font-bold leading-tight mb-1 truncate ${
                                       theme === 'handdrawn' ? 'text-stone-700' : theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-800'
                                     }`}>{exp.description}</div>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center flex-wrap gap-1.5">
                                        <span className={`text-[10px] font-black tracking-tight ${
                                          theme === 'handdrawn' ? 'text-stone-400' : theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400'
                                        }`}>By <span style={{ color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)' }}>{payerM?.name}</span></span>
+                                       {exp.paymentMethod && (
+                                         <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold leading-none ${
+                                           theme === 'notebook'
+                                             ? 'bg-[#FAF7EE] text-[#8B7768] border border-[#4A3B32]/25'
+                                             : theme === 'handdrawn'
+                                             ? 'bg-stone-100/80 text-stone-500 border border-stone-200/70'
+                                             : 'bg-slate-100 text-slate-500'
+                                         }`}>
+                                           {exp.paymentMethod}
+                                         </span>
+                                       )}
                                        {exp.customSplits && <span className="text-[8px] bg-amber-50 text-amber-500 px-1.5 py-0.5 rounded font-black border border-amber-100 uppercase tracking-tighter">Custom</span>}
                                     </div>
                                   </div>
@@ -1248,6 +1272,34 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                     
                     <div className="space-y-1"><label className="text-[8px] font-black text-slate-300 uppercase tracking-widest block ml-1">描述</label><input type="text" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full p-4 bg-slate-50 rounded-2xl text-sm font-bold border-none outline-none focus:ring-1 focus:ring-sky-100" placeholder="這筆錢花在哪？" /></div>
                     <div className="space-y-1"><label className="text-[8px] font-black text-slate-300 uppercase tracking-widest block ml-1">備註 (可選)</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full p-4 bg-slate-50 rounded-2xl text-xs font-bold border-none outline-none focus:ring-1 focus:ring-sky-100 min-h-[60px]" placeholder="想記錄更多細節嗎？" /></div>
+
+                    <div className="space-y-1.5">
+                        <label className="text-[8px] font-black text-slate-300 uppercase tracking-widest block ml-1">支付方式（選填）</label>
+                        <div className="flex flex-wrap gap-2">
+                          {PAYMENT_METHODS.map((pm) => {
+                            const isSelected = paymentMethod === pm.value;
+                            return (
+                              <button
+                                key={pm.value}
+                                type="button"
+                                onClick={() => setPaymentMethod((prev) => (prev === pm.value ? '' : pm.value))}
+                                className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all active:scale-95 border ${
+                                  isSelected
+                                    ? 'shadow-xs border-transparent'
+                                    : 'bg-slate-50 text-slate-500 border-slate-200/70 hover:bg-slate-100'
+                                }`}
+                                style={
+                                  isSelected
+                                    ? { backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }
+                                    : undefined
+                                }
+                              >
+                                {pm.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                    </div>
 
                     <div>
                         <label className="text-[8px] font-black text-slate-300 uppercase tracking-widest mb-2 block ml-1">誰付錢？</label>

@@ -13,6 +13,7 @@ import { db } from '../services/firebase';
 import Cropper from 'react-easy-crop';
 import { QRCodeSVG } from 'qrcode.react';
 import { SUPPORTED_CURRENCIES, suggestCurrencyFromLocation, inferTripDefaultCurrency } from '../utils/currency';
+import { compressImageToWebP, cropImageToCanvas } from '../utils/imageToWebp';
 
 const ExpenseView = lazy(() => import('./ExpenseView').then(m => ({ default: m.ExpenseView })));
 const PlanningView = lazy(() => import('./PlanningView').then(m => ({ default: m.PlanningView })));
@@ -101,47 +102,28 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
     setCroppedAreaPixels(croppedAreaPixels);
   }, []);
 
-  const getCroppedImg = async (imageSrc: string, pixelCrop: any): Promise<string> => {
-    const image = new Image();
-    image.src = imageSrc;
-    await new Promise((resolve) => (image.onload = resolve));
-
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return '';
-
-    canvas.width = pixelCrop.width;
-    canvas.height = pixelCrop.height;
-
-    ctx.drawImage(
-      image,
-      pixelCrop.x,
-      pixelCrop.y,
-      pixelCrop.width,
-      pixelCrop.height,
-      0,
-      0,
-      pixelCrop.width,
-      pixelCrop.height
-    );
-
-    return canvas.toDataURL('image/jpeg', 0.8);
-  };
-
   const handleCropSave = async () => {
     if (!imageToCrop || !croppedAreaPixels) return;
     setIsCropping(true);
     try {
-      const croppedImage = await getCroppedImg(imageToCrop, croppedAreaPixels);
+      const croppedCanvas = await cropImageToCanvas(imageToCrop, croppedAreaPixels);
       
       if (cropMode === 'trip_cover') {
-        const compressed = await compressImage(croppedImage, 800, 450, 0.7);
+        const compressed = await compressImageToWebP(croppedCanvas, {
+          maxWidth: 1200,
+          maxHeight: 1200,
+          quality: 0.8,
+        });
         await updateDoc(doc(db, 'trips', tripId), { 
           coverImage: compressed,
           updatedAt: serverTimestamp()
         });
       } else if (cropMode === 'member_avatar' && pendingMemberId) {
-        const compressed = await compressImage(croppedImage, 200, 200, 0.7);
+        const compressed = await compressImageToWebP(croppedCanvas, {
+          maxWidth: 512,
+          maxHeight: 512,
+          quality: 0.8,
+        });
         await updateDoc(doc(db, 'trips', tripId, 'members', pendingMemberId), { 
           avatar: compressed,
           updatedAt: serverTimestamp()
@@ -384,7 +366,11 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
 
         let finalAvatar = user.photoURL || placeholder.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.uid}`;
         if (finalAvatar.startsWith('data:image')) {
-          finalAvatar = await compressImage(finalAvatar, 200, 200, 0.7);
+          finalAvatar = await compressImageToWebP(finalAvatar, {
+            maxWidth: 512,
+            maxHeight: 512,
+            quality: 0.8,
+          });
         }
 
         newMember = {
@@ -526,34 +512,6 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
       setZoom(1);
     };
     reader.readAsDataURL(file);
-  };
-
-  const compressImage = (base64Str: string, maxWidth: number, maxHeight: number, quality: number): Promise<string> => {
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.src = base64Str;
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-        if (width > height) {
-          if (width > maxWidth) {
-            height *= maxWidth / width;
-            width = maxWidth;
-          }
-        } else {
-          if (height > maxHeight) {
-            width *= maxHeight / height;
-            height = maxHeight;
-          }
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx?.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-    });
   };
 
   const handleUpdateTripInfo = async (

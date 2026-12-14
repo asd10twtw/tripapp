@@ -362,7 +362,7 @@ const App: React.FC = () => {
         themeMode === 'hipster'
           ? `rgba(${r}, ${g}, ${b}, 0.05)`
           : themeMode === 'midnight'
-          ? '#0F172A'
+          ? '#F7F4EB'
           : themeMode === 'y2k'
           ? '#ECEFF9'
           : themeMode === 'pop'
@@ -384,6 +384,10 @@ const App: React.FC = () => {
           ? '#4A3B32'
           : themeMode === 'pop'
           ? '#3E3A39'
+          : themeMode === 'midnight'
+          ? brightness > 155
+            ? '#4E3B2B'
+            : '#FFFFFF'
           : brightness > 155
           ? '#1E293B'
           : '#FFFFFF';
@@ -391,17 +395,29 @@ const App: React.FC = () => {
     } else {
       document.documentElement.style.setProperty(
         '--brand-color',
-        themeMode === 'notebook' ? '#F29CB0' : themeMode === 'pop' ? '#F2A497' : '#3D74B6'
+        themeMode === 'notebook'
+          ? '#8EC5E8'
+          : themeMode === 'pop'
+          ? '#F6D27A'
+          : themeMode === 'midnight'
+          ? '#6BA858'
+          : '#3D74B6'
       );
       document.documentElement.style.setProperty(
         '--brand-color-rgb',
-        themeMode === 'notebook' ? '242, 156, 176' : themeMode === 'pop' ? '242, 164, 151' : '61, 116, 182'
+        themeMode === 'notebook'
+          ? '142, 197, 232'
+          : themeMode === 'pop'
+          ? '246, 210, 122'
+          : themeMode === 'midnight'
+          ? '107, 168, 88'
+          : '61, 116, 182'
       );
       const fallbackBg =
         themeMode === 'hipster'
           ? 'rgba(61, 116, 182, 0.05)'
           : themeMode === 'midnight'
-          ? '#0F172A'
+          ? '#F7F4EB'
           : themeMode === 'y2k'
           ? '#ECEFF9'
           : themeMode === 'pop'

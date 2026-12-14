@@ -103,26 +103,27 @@ const getThemeNavVisuals = (theme?: string): ThemeNavVisuals => {
 
     case 'midnight':
       return {
-        navClass: 'rounded-2xl border backdrop-blur-md',
+        navClass: 'rounded-full border',
         navStyle: {
-          backgroundColor: 'rgba(15, 23, 42, 0.9)',
-          borderColor: 'rgba(51, 65, 85, 0.6)',
-          boxShadow: '0 14px 32px rgba(2, 6, 23, 0.55)',
+          backgroundColor: '#FFFFFF',
+          borderColor: '#EAE5D9',
+          boxShadow: '0 8px 22px -4px rgba(125, 148, 114, 0.18), 0 3px 0 #E3E6D7',
         },
         fontClass: '',
+        activePillClass: 'rounded-full',
         activePillStyle: {
-          backgroundColor: 'rgba(var(--brand-color-rgb), 0.16)',
-          boxShadow: '0 0 12px rgba(var(--brand-color-rgb), 0.22)',
+          backgroundColor: 'var(--brand-color)',
+          boxShadow: '0 2px 8px rgba(var(--brand-color-rgb), 0.25)',
         },
-        activeColor: 'var(--brand-color)',
-        inactiveColor: '#94A3B8',
+        activeColor: 'var(--brand-text)',
+        inactiveColor: '#8C7A6B',
         actionCircleStyle: {
-          backgroundColor: 'rgba(var(--brand-color-rgb), 0.18)',
-          borderColor: 'rgba(var(--brand-color-rgb), 0.35)',
-          boxShadow: '0 0 10px rgba(var(--brand-color-rgb), 0.22)',
+          backgroundColor: 'var(--brand-color)',
+          borderColor: '#EAE5D9',
+          boxShadow: '0 3px 10px rgba(var(--brand-color-rgb), 0.24)',
         },
-        actionIconColor: 'var(--brand-color)',
-        actionLabelColor: 'var(--brand-color)',
+        actionIconColor: 'var(--brand-text)',
+        actionLabelColor: '#4E3B2B',
       };
 
     case 'sapphire':

@@ -1,26 +1,10 @@
 import React from 'react';
-import { Heart, Compass, Plane, Camera, Ticket, Star, Footprints, Sparkles } from 'lucide-react';
+import { Heart, Compass, Plane, Camera, Ticket, Star, Footprints, Sparkles, Leaf, Cloud } from 'lucide-react';
 import { UserProfile } from '../types';
 
 interface BackgroundDoodlesProps {
   user: UserProfile;
 }
-
-const STAR_POINTS = [
-  { top: '7%', left: '14%', size: 2, opacity: 0.45, delay: '0s' },
-  { top: '12%', left: '78%', size: 2.5, opacity: 0.55, delay: '0.6s' },
-  { top: '18%', left: '42%', size: 1.5, opacity: 0.35, delay: '1.2s' },
-  { top: '24%', left: '88%', size: 2, opacity: 0.4, delay: '1.8s' },
-  { top: '31%', left: '18%', size: 1.5, opacity: 0.35, delay: '0.4s' },
-  { top: '39%', left: '66%', size: 2.5, opacity: 0.5, delay: '1.5s' },
-  { top: '47%', left: '10%', size: 2, opacity: 0.4, delay: '0.9s' },
-  { top: '53%', left: '84%', size: 1.5, opacity: 0.35, delay: '2.1s' },
-  { top: '61%', left: '34%', size: 2, opacity: 0.4, delay: '0.3s' },
-  { top: '69%', left: '72%', size: 2, opacity: 0.45, delay: '1.1s' },
-  { top: '76%', left: '22%', size: 2.5, opacity: 0.5, delay: '1.7s' },
-  { top: '83%', left: '58%', size: 1.5, opacity: 0.35, delay: '0.8s' },
-  { top: '89%', left: '86%', size: 2, opacity: 0.4, delay: '1.4s' },
-];
 
 const SAPPHIRE_GLINTS = [
   { top: '8%', left: '16%', size: 4, delay: '0s' },
@@ -35,29 +19,21 @@ const SAPPHIRE_GLINTS = [
 ];
 
 export const BackgroundDoodles: React.FC<BackgroundDoodlesProps> = ({ user }) => {
-  // Subtle starlight dots for midnight dark mode
+  // Subtle sage leaf & soft cloud accents for Animal Crossing theme (id: midnight)
   if (user.profileTheme === 'midnight') {
     return (
       <div className="absolute inset-0 pointer-events-none overflow-hidden z-0 bg-transparent">
-        {STAR_POINTS.map((pt, i) => (
-          <span
-            key={i}
-            className="absolute rounded-full bg-amber-100"
-            style={{
-              top: pt.top,
-              left: pt.left,
-              width: `${pt.size}px`,
-              height: `${pt.size}px`,
-              opacity: pt.opacity * 0.45,
-              boxShadow: '0 0 6px rgba(251, 191, 36, 0.45)',
-            }}
-          />
-        ))}
-        <div className="absolute top-[11%] right-[16%] text-amber-200 opacity-[0.09]">
-          <Sparkles size={22} strokeWidth={1.8} />
+        <div className="absolute top-[9%] right-[12%] text-[#6BA858] opacity-[0.07] rotate-[16deg]">
+          <Leaf size={34} strokeWidth={1.8} />
         </div>
-        <div className="absolute bottom-[22%] left-[12%] text-sky-200 opacity-[0.07]">
-          <Sparkles size={18} strokeWidth={1.8} />
+        <div className="absolute top-[28%] left-[10%] text-[#8BA37F] opacity-[0.06] rotate-[-10deg]">
+          <Cloud size={38} strokeWidth={1.6} />
+        </div>
+        <div className="absolute bottom-[30%] right-[14%] text-[#8BA37F] opacity-[0.06] rotate-[6deg]">
+          <Cloud size={32} strokeWidth={1.6} />
+        </div>
+        <div className="absolute bottom-[16%] left-[14%] text-[#6BA858] opacity-[0.07] rotate-[-22deg]">
+          <Leaf size={28} strokeWidth={1.8} />
         </div>
       </div>
     );

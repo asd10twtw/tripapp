@@ -69,7 +69,8 @@
         "currency": { "type": "string" },
         "payerId": { "type": "string" },
         "splitWithIds": { "type": "array", "items": { "type": "string" } },
-        "category": { "type": "string" }
+        "category": { "type": "string" },
+        "paymentMethod": { "type": "string" }
       },
       "required": ["date", "description", "amount", "payerId", "splitWithIds", "currency"]
     },

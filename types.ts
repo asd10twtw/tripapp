@@ -111,6 +111,7 @@ export interface Expense {
   date: string;
   time?: string;
   notes?: string;
+  paymentMethod?: string;
   customSplits?: Record<string, number>;
   timestamp?: string;
   updatedAt?: string;

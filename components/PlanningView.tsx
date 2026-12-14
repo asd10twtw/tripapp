@@ -7,6 +7,7 @@ import { db } from '../services/firebase';
 import { collection, query, onSnapshot, addDoc, updateDoc, doc, deleteDoc, orderBy, serverTimestamp } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
 import Cropper from 'react-easy-crop';
+import { compressImageToWebP, cropImageToCanvas } from '../utils/imageToWebp';
 
 interface PlanningViewProps {
   members: Member[];
@@ -39,39 +40,16 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
     setCroppedAreaPixels(croppedAreaPixels);
   }, []);
 
-  const getCroppedImg = async (imageSrc: string, pixelCrop: any): Promise<string> => {
-    const image = new Image();
-    image.src = imageSrc;
-    await new Promise((resolve) => (image.onload = resolve));
-
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return '';
-
-    canvas.width = pixelCrop.width;
-    canvas.height = pixelCrop.height;
-
-    ctx.drawImage(
-      image,
-      pixelCrop.x,
-      pixelCrop.y,
-      pixelCrop.width,
-      pixelCrop.height,
-      0,
-      0,
-      pixelCrop.width,
-      pixelCrop.height
-    );
-
-    return canvas.toDataURL('image/jpeg', 0.8);
-  };
-
   const handleCropSave = async () => {
     if (!imageToCrop || !croppedAreaPixels) return;
     setIsCropping(true);
     try {
-      const croppedImage = await getCroppedImg(imageToCrop, croppedAreaPixels);
-      const compressed = await compressImage(croppedImage, 400, 400, 0.7);
+      const croppedCanvas = await cropImageToCanvas(imageToCrop, croppedAreaPixels);
+      const compressed = await compressImageToWebP(croppedCanvas, {
+        maxWidth: 1200,
+        maxHeight: 1200,
+        quality: 0.8,
+      });
       setNewItemImage(compressed);
       setImageToCrop(null);
     } catch (err) {
@@ -79,34 +57,6 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
     } finally {
       setIsCropping(false);
     }
-  };
-
-  const compressImage = (base64Str: string, maxWidth: number, maxHeight: number, quality: number): Promise<string> => {
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.src = base64Str;
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-        if (width > height) {
-          if (width > maxWidth) {
-            height *= maxWidth / width;
-            width = maxWidth;
-          }
-        } else {
-          if (height > maxHeight) {
-            width *= maxHeight / height;
-            height = maxHeight;
-          }
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx?.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-    });
   };
 
   useEffect(() => {

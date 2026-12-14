@@ -7,6 +7,15 @@ import { db } from '../services/firebase';
 import { collection, query, onSnapshot, addDoc, deleteDoc, updateDoc, doc, arrayUnion, arrayRemove, orderBy, getDoc, setDoc } from 'firebase/firestore';
 import { motion, AnimatePresence, Reorder, useDragControls } from 'motion/react';
 import { exportItineraryPoster } from '../utils/exportItineraryPoster';
+import {
+  GeoCoords,
+  DailyForecastItem,
+  computeSunTimes,
+  inferUtcOffsetHours,
+  isWithin14DaysFromToday,
+  geocodeTripLocation,
+  fetchDailyForecastMap,
+} from '../utils/weatherAndSun';
 
 const TripMapView = lazy(() => import('./TripMapView').then(m => ({ default: m.TripMapView })));
 const LocationPicker = lazy(() => import('./LocationPicker').then(m => ({ default: m.LocationPicker })));
@@ -109,6 +118,28 @@ const formatFlightDuration = (
   return `約 ${mins} 分`;
 };
 
+const getDriverPhrase = (country?: string, city?: string): { local: string; zh: string } => {
+  const target = `${country || ''} ${city || ''}`.trim().toLowerCase();
+  const jpKeywords = ['日本', 'japan', '東京', 'tokyo', '大阪', 'osaka', '京都', 'kyoto', '北海道', 'hokkaido', '札幌', 'sapporo', '沖繩', 'okinawa', '福岡', 'fukuoka', '名古屋', 'nagoya', '神戶', '奈良', '橫濱', '九州'];
+  const krKeywords = ['韓國', '南韓', 'korea', '首爾', 'seoul', '釜山', 'busan', '濟州', 'jeju', '大邱', '仁川'];
+  const thKeywords = ['泰國', 'thailand', '曼谷', 'bangkok', '清邁', 'chiang mai', '普吉', 'phuket', '芭達雅', 'pattaya'];
+  const vnKeywords = ['越南', 'vietnam', '胡志明', 'ho chi minh', '河內', 'hanoi', '峴港', 'da nang', '富國島', '芽莊'];
+
+  if (jpKeywords.some((k) => target.includes(k))) {
+    return { local: 'ここまでお願いします', zh: '請載我到這裡' };
+  }
+  if (krKeywords.some((k) => target.includes(k))) {
+    return { local: '여기로 가주세요', zh: '請載我到這裡' };
+  }
+  if (thKeywords.some((k) => target.includes(k))) {
+    return { local: 'ช่วยไปส่งที่นี่หน่อยครับ/ค่ะ', zh: '請載我到這裡' };
+  }
+  if (vnKeywords.some((k) => target.includes(k))) {
+    return { local: 'Vui lòng đưa tôi đến đây', zh: '請載我到這裡' };
+  }
+  return { local: 'Please take me here', zh: '請載我到這裡' };
+};
+
 interface DateTabItem {
   display: string;
   val: string;
@@ -164,6 +195,7 @@ interface EventItemProps {
   tripCity?: string;
   onEdit: (event: ScheduleEvent) => void;
   onMapView: () => void;
+  onShowDriverCard: (event: ScheduleEvent) => void;
   getCategoryIcon: (cat: string) => string;
 }
 
@@ -216,7 +248,7 @@ const NOTEBOOK_TAPE_COLORS = [
   'rgba(143, 208, 178, 0.58)',
 ];
 
-const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isReadOnly, tripCity, onEdit, onMapView, getCategoryIcon }) => {
+const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isReadOnly, tripCity, onEdit, onMapView, onShowDriverCard, getCategoryIcon }) => {
   const controls = useDragControls();
   const [isNotesExpanded, setIsNotesExpanded] = useState(false);
   const [isNotesOverflowing, setIsNotesOverflowing] = useState(false);
@@ -379,25 +411,47 @@ const ScheduleEventItem: React.FC<EventItemProps> = ({ event, idx, theme, isRead
               }`}>
                 {event.location}
               </h3>
-              <a
-                href={getGoogleMapsUrl(event, tripCity)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                title="開啟 Google 地圖導航"
-                className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold transition-all active:scale-95 border ${
-                  theme === 'handdrawn'
-                    ? 'bg-[#FCFBF7] border-[#4B3F35]/20 text-[#4B3F35] hover:bg-amber-50'
-                    : theme === 'notebook'
-                    ? 'bg-[#FFFDF8] border-[1.5px] border-[#4A3B32] text-[#4A3B32] shadow-[1.5px_1.5px_0px_#4A3B32]'
-                    : theme === 'hipster'
-                    ? 'bg-stone-50 border-stone-200 text-stone-500 font-hipster hover:bg-stone-100'
-                    : 'bg-sky-50/80 border-sky-100 text-sky-600 hover:bg-sky-100'
-                }`}
-              >
-                <Navigation size={11} />
-                <span>導航</span>
-              </a>
+              <div className="shrink-0 flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onShowDriverCard(event);
+                  }}
+                  title="給司機看"
+                  aria-label="給司機看"
+                  className={`inline-flex items-center justify-center px-2 py-1 rounded-lg text-[11px] leading-none transition-all active:scale-95 border ${
+                    theme === 'handdrawn'
+                      ? 'bg-[#FCFBF7] border-[#4B3F35]/20 text-[#4B3F35] hover:bg-amber-50'
+                      : theme === 'notebook'
+                      ? 'bg-[#FFFDF8] border-[1.5px] border-[#4A3B32] text-[#4A3B32] shadow-[1.5px_1.5px_0px_#4A3B32]'
+                      : theme === 'hipster'
+                      ? 'bg-stone-50 border-stone-200 text-stone-500 hover:bg-stone-100'
+                      : 'bg-amber-50/80 border-amber-200/70 text-amber-700 hover:bg-amber-100'
+                  }`}
+                >
+                  🚕
+                </button>
+                <a
+                  href={getGoogleMapsUrl(event, tripCity)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  title="開啟 Google 地圖導航"
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold transition-all active:scale-95 border ${
+                    theme === 'handdrawn'
+                      ? 'bg-[#FCFBF7] border-[#4B3F35]/20 text-[#4B3F35] hover:bg-amber-50'
+                      : theme === 'notebook'
+                      ? 'bg-[#FFFDF8] border-[1.5px] border-[#4A3B32] text-[#4A3B32] shadow-[1.5px_1.5px_0px_#4A3B32]'
+                      : theme === 'hipster'
+                      ? 'bg-stone-50 border-stone-200 text-stone-500 font-hipster hover:bg-stone-100'
+                      : 'bg-sky-50/80 border-sky-100 text-sky-600 hover:bg-sky-100'
+                  }`}
+                >
+                  <Navigation size={11} />
+                  <span>導航</span>
+                </a>
+              </div>
             </div>
             {event.notes && (
               <div className="mt-1.5">
@@ -488,7 +542,92 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copyToast, setCopyToast] = useState<string | null>(null);
   const [isExportingPoster, setIsExportingPoster] = useState(false);
+  const [driverCardEvent, setDriverCardEvent] = useState<ScheduleEvent | null>(null);
+  const [geocodedCoords, setGeocodedCoords] = useState<GeoCoords | null>(null);
+  const [forecastMap, setForecastMap] = useState<Record<string, DailyForecastItem> | null>(null);
   const copyToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const firstEventCoords = useMemo<GeoCoords | null>(() => {
+    const found = events.find(
+      (ev) =>
+        ev.coordinates &&
+        typeof ev.coordinates.lat === 'number' &&
+        typeof ev.coordinates.lng === 'number'
+    );
+    if (!found?.coordinates) return null;
+    return { lat: found.coordinates.lat, lng: found.coordinates.lng };
+  }, [events]);
+
+  useEffect(() => {
+    if (firstEventCoords || (!tripCity && !tripCountry)) return;
+    let cancelled = false;
+    geocodeTripLocation(tripCity, tripCountry).then((coords) => {
+      if (!cancelled && coords) {
+        setGeocodedCoords(coords);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [firstEventCoords, tripCity, tripCountry]);
+
+  const tripCoords = firstEventCoords || geocodedCoords;
+
+  useEffect(() => {
+    if (
+      !tripCoords ||
+      selectedDate === 'PRE_TRIP' ||
+      selectedDate === 'ALL' ||
+      !isWithin14DaysFromToday(selectedDate)
+    ) {
+      return;
+    }
+    let cancelled = false;
+    fetchDailyForecastMap(tripCoords.lat, tripCoords.lng).then((days) => {
+      if (!cancelled && days) {
+        setForecastMap(days);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tripCoords, selectedDate]);
+
+  const dayWeatherSunInfo = useMemo(() => {
+    if (selectedDate === 'PRE_TRIP' || selectedDate === 'ALL' || !tripCoords) {
+      return null;
+    }
+    const utcOffset = inferUtcOffsetHours(
+      selectedDate,
+      tripCoords.lng,
+      tripCountry,
+      tripCity,
+      tripCoords.timezone
+    );
+    const offlineSun = computeSunTimes(selectedDate, tripCoords.lat, tripCoords.lng, utcOffset);
+
+    if (isWithin14DaysFromToday(selectedDate) && forecastMap?.[selectedDate]) {
+      const fc = forecastMap[selectedDate];
+      const sunset = fc.sunset || offlineSun?.sunset;
+      return {
+        mode: 'forecast' as const,
+        icon: fc.icon,
+        tempMin: fc.tempMin,
+        tempMax: fc.tempMax,
+        precipProb: fc.precipProb,
+        sunset,
+      };
+    }
+
+    if (offlineSun) {
+      return {
+        mode: 'sun' as const,
+        sunrise: offlineSun.sunrise,
+        sunset: offlineSun.sunset,
+      };
+    }
+    return null;
+  }, [selectedDate, tripCoords, tripCountry, tripCity, forecastMap]);
 
   const showToastMessage = (msg: string) => {
     setCopyToast(msg);
@@ -1380,22 +1519,44 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                         </div>
 
                         <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 shrink-0 pt-0.5">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleCopyAddress(addressText || stay.location, `stay-${stay.id}`);
-                            }}
-                            className={`inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-bold border transition-all active:scale-95 whitespace-nowrap ${
-                              copiedId === `stay-${stay.id}`
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                                : theme === 'handdrawn'
-                                ? 'bg-[#FCFBF7] border-[#4B3F35]/20 text-[#4B3F35] hover:bg-amber-50'
-                                : 'bg-slate-50 border-slate-200/80 text-slate-600 hover:bg-slate-100'
-                            }`}
-                          >
-                            <span>{copiedId === `stay-${stay.id}` ? '✓ 已複製' : '📋 複製地址'}</span>
-                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDriverCardEvent(stay);
+                              }}
+                              title="給司機看"
+                              aria-label="給司機看"
+                              className={`inline-flex items-center justify-center px-2 py-1 rounded-lg text-[11px] leading-none border transition-all active:scale-95 ${
+                                theme === 'handdrawn'
+                                  ? 'bg-[#FCFBF7] border-[#4B3F35]/20 text-[#4B3F35] hover:bg-amber-50'
+                                  : theme === 'notebook'
+                                  ? 'bg-[#FFFDF8] border-[1.5px] border-[#4A3B32] text-[#4A3B32] shadow-[1.5px_1.5px_0px_#4A3B32]'
+                                  : theme === 'hipster'
+                                  ? 'bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100'
+                                  : 'bg-amber-50/80 border-amber-200/70 text-amber-700 hover:bg-amber-100'
+                              }`}
+                            >
+                              🚕
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCopyAddress(addressText || stay.location, `stay-${stay.id}`);
+                              }}
+                              className={`inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-bold border transition-all active:scale-95 whitespace-nowrap ${
+                                copiedId === `stay-${stay.id}`
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                                  : theme === 'handdrawn'
+                                  ? 'bg-[#FCFBF7] border-[#4B3F35]/20 text-[#4B3F35] hover:bg-amber-50'
+                                  : 'bg-slate-50 border-slate-200/80 text-slate-600 hover:bg-slate-100'
+                              }`}
+                            >
+                              <span>{copiedId === `stay-${stay.id}` ? '✓ 已複製' : '📋 複製地址'}</span>
+                            </button>
+                          </div>
                           <a
                             href={mapTarget}
                             target="_blank"
@@ -1714,6 +1875,53 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
               );
             })()}
 
+            {/* Subtle Daily Weather & Sunrise/Sunset Pill (Single-Day Only) */}
+            {dayWeatherSunInfo && (
+              <div className="mb-2.5 flex items-center">
+                <div
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold tabular-nums leading-none ${
+                    theme === 'midnight'
+                      ? 'bg-white text-[#6B5847] border border-[#EAE5D9] shadow-[0_2px_0_#E3E6D7]'
+                      : theme === 'notebook'
+                      ? 'bg-[#FFFDF8] text-[#7D685A] border border-[#4A3B32]/30 font-notebook'
+                      : theme === 'pop'
+                      ? 'bg-[#F6F1E7] text-[#3E3A39] border-[1.5px] border-[#3E3A39]'
+                      : theme === 'handdrawn'
+                      ? 'bg-[#FFFDF7] text-[#6B5B4E] border border-[#4B3F35]/15'
+                      : theme === 'hipster'
+                      ? 'bg-stone-50 text-stone-500 border border-stone-200/80 font-hipster'
+                      : 'bg-white/75 text-slate-500 border border-slate-200/70'
+                  }`}
+                >
+                  {dayWeatherSunInfo.mode === 'forecast' ? (
+                    <>
+                      <span>
+                        {dayWeatherSunInfo.icon} {dayWeatherSunInfo.tempMin}°/{dayWeatherSunInfo.tempMax}°
+                      </span>
+                      {dayWeatherSunInfo.precipProb !== null && (
+                        <>
+                          <span className="opacity-45">·</span>
+                          <span>☔ {dayWeatherSunInfo.precipProb}%</span>
+                        </>
+                      )}
+                      {dayWeatherSunInfo.sunset && (
+                        <>
+                          <span className="opacity-45">·</span>
+                          <span>🌇 日落 {dayWeatherSunInfo.sunset}</span>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span>🌅 日出 {dayWeatherSunInfo.sunrise}</span>
+                      <span className="opacity-45">·</span>
+                      <span>🌇 日落 {dayWeatherSunInfo.sunset}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
             {selectedDate === startDate && (() => {
               const timezoneDiffNotice = getTimezoneDiffNotice(tripCountry, tripCity);
               const offsetHours = getTimezoneOffsetHours(tripCountry, tripCity);
@@ -1974,6 +2182,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                   tripCity={tripCity}
                   onEdit={openEditModal}
                   onMapView={() => setIsMapViewOpen(true)}
+                  onShowDriverCard={setDriverCardEvent}
                   getCategoryIcon={getCategoryIcon}
                 />
             ))}
@@ -2385,6 +2594,115 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
           </div>
         )}
       </AnimatePresence>
+      {/* Full-Screen High-Contrast "Show to Driver" Card */}
+      <AnimatePresence>
+        {driverCardEvent && (() => {
+          const phrase = getDriverPhrase(tripCountry, tripCity);
+          const driverMapUrl = driverCardEvent.address?.trim()
+            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(driverCardEvent.address.trim())}`
+            : getGoogleMapsUrl(driverCardEvent, tripCity);
+
+          return (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setDriverCardEvent(null);
+              }}
+              className="fixed inset-0 z-[1200] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94, y: 16 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: 16 }}
+                className="relative w-full max-w-md min-h-[70vh] rounded-[28px] p-6 sm:p-8 flex flex-col justify-between shadow-2xl"
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  color: '#0F172A',
+                  border: '2px solid #E2E8F0',
+                }}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black"
+                    style={{ backgroundColor: '#FEF3C7', color: '#92400E' }}
+                  >
+                    <span>🚕</span>
+                    <span>給司機看</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDriverCardEvent(null)}
+                    aria-label="關閉"
+                    className="w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-transform"
+                    style={{ backgroundColor: '#F1F5F9', color: '#334155' }}
+                  >
+                    <X size={20} strokeWidth={2.75} />
+                  </button>
+                </div>
+
+                <div className="flex-1 flex flex-col items-center justify-center py-8 px-2 text-center gap-5">
+                  <div className="space-y-1">
+                    <p
+                      className="text-xl sm:text-2xl font-black tracking-wide leading-snug"
+                      style={{ color: '#1E293B' }}
+                    >
+                      {phrase.local}
+                    </p>
+                    <p
+                      className="text-xs font-bold tracking-widest"
+                      style={{ color: '#64748B' }}
+                    >
+                      {phrase.zh}
+                    </p>
+                  </div>
+
+                  <div
+                    className="w-16 h-0.5 rounded-full"
+                    style={{ backgroundColor: '#E2E8F0' }}
+                  />
+
+                  <h2
+                    className="text-3xl sm:text-4xl font-black text-center leading-tight break-words w-full"
+                    style={{ color: '#0F172A' }}
+                  >
+                    {driverCardEvent.location}
+                  </h2>
+
+                  {driverCardEvent.address?.trim() && (
+                    <p
+                      className="text-base sm:text-lg font-bold text-center leading-relaxed break-words w-full px-3 py-2.5 rounded-2xl"
+                      style={{
+                        backgroundColor: '#F8FAFC',
+                        color: '#334155',
+                        border: '1px solid #E2E8F0',
+                      }}
+                    >
+                      {driverCardEvent.address.trim()}
+                    </p>
+                  )}
+                </div>
+
+                <a
+                  href={driverMapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-4 px-5 rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                  style={{
+                    backgroundColor: '#0F172A',
+                    color: '#FFFFFF',
+                  }}
+                >
+                  <span>🧭</span>
+                  <span>用 Google 地圖導航</span>
+                </a>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
+
       {isMapViewOpen && (
         <Suspense fallback={
           <div className="fixed inset-0 z-[200] bg-black/40 backdrop-blur-sm flex items-center justify-center">

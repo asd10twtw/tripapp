@@ -173,6 +173,42 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
       });
   }, [events, selectedDate]);
 
+  const googleRouteUrl = useMemo(() => {
+    const dayRouteEvents = events
+      .filter(
+        (e) =>
+          e.date === selectedDate &&
+          ((e.coordinates &&
+            typeof e.coordinates.lat === 'number' &&
+            typeof e.coordinates.lng === 'number') ||
+            Boolean(e.address?.trim() || e.location?.trim()))
+      )
+      .sort((a, b) => {
+        const orderA = a.sortOrder ?? 999;
+        const orderB = b.sortOrder ?? 999;
+        if (orderA !== orderB) return orderA - orderB;
+        if (a.time && b.time) return a.time.localeCompare(b.time);
+        if (a.time) return -1;
+        if (b.time) return 1;
+        return (a.createdAt || '').localeCompare(b.createdAt || '');
+      });
+
+    if (dayRouteEvents.length < 2) return null;
+
+    const stops = dayRouteEvents.slice(0, 10).map((ev) => {
+      if (
+        ev.coordinates &&
+        typeof ev.coordinates.lat === 'number' &&
+        typeof ev.coordinates.lng === 'number'
+      ) {
+        return `${ev.coordinates.lat},${ev.coordinates.lng}`;
+      }
+      return encodeURIComponent(ev.address?.trim() || ev.location.trim());
+    });
+
+    return `https://www.google.com/maps/dir/${stops.join('/')}`;
+  }, [events, selectedDate]);
+
   const selectedEvent = useMemo(
     () => filteredEvents.find((e) => e.id === selectedEventId) || null,
     [filteredEvents, selectedEventId]
@@ -432,8 +468,8 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
     <div className="fixed inset-0 z-[1100] bg-white flex flex-col md:flex-row">
       {/* Sidebar List (Mobile: Bottom, Desktop: Left) */}
       <div className="order-2 md:order-1 h-[40vh] md:h-full md:w-80 bg-white border-t md:border-t-0 md:border-r border-slate-100 flex flex-col shadow-2xl z-10">
-        <div className="py-2.5 px-6 border-b border-slate-50 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="py-2.5 px-4 border-b border-slate-50 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 min-w-0">
             {onDateChange && dates.length > 0 && (
               <button
                 onClick={() => {
@@ -441,7 +477,7 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
                   if (idx > 0) onDateChange(dates[idx - 1].val);
                 }}
                 disabled={dates.findIndex((d) => d.val === selectedDate) <= 0}
-                className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 disabled:opacity-20 transition-colors"
+                className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 disabled:opacity-20 transition-colors shrink-0"
               >
                 <svg
                   width="16"
@@ -457,7 +493,7 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
                 </svg>
               </button>
             )}
-            <h3 className="font-black text-slate-800 text-lg tracking-tight leading-none italic uppercase">
+            <h3 className="font-black text-slate-800 text-base sm:text-lg tracking-tight leading-none italic uppercase truncate">
               {displayHeader}
             </h3>
             {onDateChange && dates.length > 0 && (
@@ -467,7 +503,7 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
                   if (idx !== -1 && idx < dates.length - 1) onDateChange(dates[idx + 1].val);
                 }}
                 disabled={dates.findIndex((d) => d.val === selectedDate) >= dates.length - 1}
-                className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 disabled:opacity-20 transition-colors"
+                className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 disabled:opacity-20 transition-colors shrink-0"
               >
                 <svg
                   width="16"
@@ -484,12 +520,26 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
               </button>
             )}
           </div>
-          <button
-            onClick={onClose}
-            className="hidden md:flex p-2 bg-slate-50 text-slate-400 rounded-xl hover:bg-slate-100 transition-colors"
-          >
-            <X size={20} />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {googleRouteUrl && (
+              <a
+                href={googleRouteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="在 Google 地圖查看今日多點路線（最多前 10 站）"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200/80 text-sky-700 text-[11px] font-black whitespace-nowrap active:scale-95 transition-all"
+              >
+                <span>🧭</span>
+                <span>Google 路線</span>
+              </a>
+            )}
+            <button
+              onClick={onClose}
+              className="hidden md:flex p-2 bg-slate-50 text-slate-400 rounded-xl hover:bg-slate-100 transition-colors"
+            >
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 pt-1.5 pb-6 custom-scrollbar">

@@ -625,47 +625,49 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: index * 0.08 }}
           onClick={() => onSelectTrip(trip.id)}
-          className="rounded-[28px] overflow-hidden group cursor-pointer active:scale-[0.98] transition-all relative"
+          className="rounded-[24px] overflow-hidden group cursor-pointer active:scale-[0.98] transition-all relative p-2.5"
           style={{
-            backgroundColor: '#0F172A',
-            border: '1px solid rgba(148, 163, 184, 0.28)',
-            boxShadow: '0 10px 28px rgba(2, 6, 23, 0.55), 0 0 18px rgba(96, 165, 250, 0.1)',
+            backgroundColor: '#FFFFFF',
+            border: '1px solid #EAE5D9',
+            boxShadow: '0 6px 18px -4px rgba(125, 148, 114, 0.14), 0 3px 0 #E3E6D7',
           }}
         >
-          <div className={`${isCompact ? 'aspect-[4/3]' : 'h-44'} relative overflow-hidden`}>
+          <div className={`${isCompact ? 'aspect-[4/3]' : 'h-40'} relative overflow-hidden rounded-[18px]`}>
             <TripCoverImage
               src={trip.coverImage}
               alt={trip.name}
               seed={trip.id || trip.name}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000"
             />
-            <div
-              className="absolute inset-0"
-              style={{
-                background: 'linear-gradient(to top, rgba(2, 6, 23, 0.88), rgba(15, 23, 42, 0.26) 55%, rgba(15, 23, 42, 0.12))',
-              }}
-            />
-            <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between">
-              <div className="flex-1 min-w-0">
-                <h3
-                  className={`${isCompact ? 'text-xs' : 'text-base'} font-black leading-tight mb-1 truncate`}
-                  style={{ color: '#F8FAFC', textShadow: '0 2px 12px rgba(2, 6, 23, 0.65)' }}
-                >
-                  {trip.name}
-                </h3>
-                <div
-                  className="flex items-center gap-3 text-[9px] font-bold"
-                  style={{ color: '#CBD5E1' }}
-                >
-                  <span className="flex items-center gap-1">
-                    <Calendar size={10} /> {trip.startDate.replace(/-/g, '.')}
+          </div>
+          <div className="pt-2.5 px-1.5 pb-0.5 flex items-center justify-between gap-2">
+            <div className="flex-1 min-w-0">
+              <h3
+                className={`${isCompact ? 'text-xs' : 'text-[15px]'} font-black leading-tight mb-1 truncate`}
+                style={{ color: '#4E3B2B' }}
+              >
+                {trip.name}
+              </h3>
+              <div
+                className="flex items-center gap-2 text-[10px] font-bold"
+                style={{ color: '#8C7A6B' }}
+              >
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <Calendar size={10} /> {trip.startDate.replace(/-/g, '.')}
+                </span>
+                {trip.city && (
+                  <span
+                    className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[9px] font-bold max-w-[130px] truncate"
+                    style={{
+                      backgroundColor: '#F3EFE4',
+                      color: '#6B5847',
+                      border: '1px solid #EAE5D9',
+                    }}
+                  >
+                    <MapPin size={9} className="shrink-0" />
+                    <span className="truncate">{trip.city}</span>
                   </span>
-                  {trip.city && (
-                    <span className="flex items-center gap-1 truncate">
-                      <MapPin size={10} /> {trip.city}
-                    </span>
-                  )}
-                </div>
+                )}
               </div>
             </div>
           </div>

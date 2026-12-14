@@ -7,6 +7,7 @@ import { doc, getDoc, collection, query, where, getDocs, updateDoc, orderBy } fr
 import { db, auth } from '../services/firebase';
 import Cropper from 'react-easy-crop';
 import { TripCoverImage } from './TripCoverImage';
+import { compressImageToWebP, cropImageToCanvas } from '../utils/imageToWebp';
 
 interface MemberProfileModalProps {
   memberId: string;
@@ -170,42 +171,17 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
     setCroppedAreaPixels(croppedAreaPixels);
   }, []);
 
-  const getCroppedImg = async (imageSrc: string, pixelCrop: any) => {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.addEventListener('load', () => resolve(img));
-      img.addEventListener('error', (error) => reject(error));
-      img.src = imageSrc;
-    });
-
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return '';
-
-    canvas.width = pixelCrop.width;
-    canvas.height = pixelCrop.height;
-
-    ctx.drawImage(
-      image,
-      pixelCrop.x,
-      pixelCrop.y,
-      pixelCrop.width,
-      pixelCrop.height,
-      0,
-      0,
-      pixelCrop.width,
-      pixelCrop.height
-    );
-
-    return canvas.toDataURL('image/jpeg', 0.8);
-  };
 
   const handleCropSave = async () => {
     if (!imageToCrop || !croppedAreaPixels) return;
     setIsCropping(true);
     try {
-      const croppedImage = await getCroppedImg(imageToCrop, croppedAreaPixels);
-      const finalImage = await compressImage(croppedImage, 1200, 600, 0.7);
+      const croppedCanvas = await cropImageToCanvas(imageToCrop, croppedAreaPixels);
+      const finalImage = await compressImageToWebP(croppedCanvas, {
+        maxWidth: 1200,
+        maxHeight: 1200,
+        quality: 0.8,
+      });
       
       const userRef = doc(db, 'users', memberId);
       await updateDoc(userRef, { profileBg: finalImage });
@@ -219,33 +195,6 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
     }
   };
 
-  const compressImage = (base64Str: string, maxWidth: number, maxHeight: number, quality: number): Promise<string> => {
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.src = base64Str;
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-        if (width > height) {
-          if (width > maxWidth) {
-            height *= maxWidth / width;
-            width = maxWidth;
-          }
-        } else {
-          if (height > maxHeight) {
-            width *= maxHeight / height;
-            width = maxHeight;
-          }
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx?.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-    });
-  };
 
   // Handle clicking overlay to close
   const handleOverlayClick = (e: React.MouseEvent) => {
@@ -471,31 +420,33 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
       }
     : isMidnight
     ? {
-        modalBg: '#0F172A',
-        modalFadeRgba: 'rgba(15, 23, 42, 0.82)',
+        modalBg: '#F7F4EB',
+        modalFadeRgba: 'rgba(247, 244, 235, 0.82)',
         modalRadius: 'rounded-[32px]',
-        modalBorder: '1px solid rgba(255, 255, 255, 0.12)',
-        modalShadow: '0 24px 60px rgba(2, 6, 23, 0.78), 0 0 26px rgba(96, 165, 250, 0.12)',
-        headerBg: '#1E293B',
+        modalBorder: '1px solid #EAE5D9',
+        modalShadow: '0 18px 46px -6px rgba(125, 148, 114, 0.22), 0 4px 0 #E3E6D7',
+        headerBg: 'linear-gradient(135deg, #EEF4E7 0%, #F7F4EB 65%, #FBF9F2 100%)',
         fontClass: '',
-        primaryText: '#F8FAFC',
-        secondaryText: '#94A3B8',
-        mutedText: '#64748B',
+        primaryText: '#4E3B2B',
+        secondaryText: '#8C7A6B',
+        mutedText: '#A69685',
         accentColor: brandColor,
-        closeBg: 'rgba(255, 255, 255, 0.08)',
-        closeBorder: '1px solid rgba(255, 255, 255, 0.14)',
-        closeColor: '#E2E8F0',
-        statsRadius: 'rounded-2xl',
-        statsBg: 'rgba(255, 255, 255, 0.05)',
-        statsBorder: '1px solid rgba(255, 255, 255, 0.1)',
-        statsDivider: 'rgba(255, 255, 255, 0.1)',
-        cardRadius: 'rounded-2xl',
-        cardBg: 'rgba(255, 255, 255, 0.05)',
-        cardBorder: '1px solid rgba(255, 255, 255, 0.1)',
-        chevronColor: '#64748B',
-        summaryBorder: 'rgba(255, 255, 255, 0.1)',
-        timelineBorder: 'rgba(255, 255, 255, 0.12)',
-        coverRadius: 'rounded-2xl',
+        closeBg: '#FFFFFF',
+        closeBorder: '1px solid #EAE5D9',
+        closeColor: '#6B5847',
+        statsRadius: 'rounded-[22px]',
+        statsBg: '#FFFFFF',
+        statsBorder: '1px solid #EAE5D9',
+        statsDivider: '#EAE5D9',
+        statsShadow: '0 4px 14px -4px rgba(125, 148, 114, 0.12), 0 2px 0 #E3E6D7',
+        cardRadius: 'rounded-[22px]',
+        cardBg: '#FFFFFF',
+        cardBorder: '1px solid #EAE5D9',
+        cardShadow: '0 4px 14px -4px rgba(125, 148, 114, 0.12), 0 2px 0 #E3E6D7',
+        chevronColor: '#A69685',
+        summaryBorder: '#EAE5D9',
+        timelineBorder: '#DDE3D0',
+        coverRadius: 'rounded-[22px]',
       }
     : isSapphire
     ? {
@@ -906,9 +857,9 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                   <div
                     className="w-24 h-24 rounded-full overflow-hidden mb-3 p-1"
                     style={{
-                      backgroundColor: '#1E293B',
-                      border: '2.5px solid rgba(251, 191, 36, 0.65)',
-                      boxShadow: '0 0 22px rgba(251, 191, 36, 0.2)',
+                      backgroundColor: '#FFFFFF',
+                      border: '3px solid #EAE5D9',
+                      boxShadow: '0 8px 20px rgba(125, 148, 114, 0.18), 0 3px 0 #E3E6D7',
                     }}
                   >
                     <img 
@@ -1046,9 +997,10 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                                 }
                               : isMidnight
                               ? {
-                                  backgroundColor: 'rgba(255, 255, 255, 0.07)',
-                                  color: '#E2E8F0',
-                                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                                  backgroundColor: '#FFFFFF',
+                                  color: '#4E3B2B',
+                                  border: '1px solid #EAE5D9',
+                                  boxShadow: '0 2px 0 #E3E6D7',
                                 }
                               : isHanddrawn
                               ? {
@@ -1257,11 +1209,12 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
                       <div
                         className="px-4 py-1.5 rounded-full flex items-center justify-center"
                         style={{
-                          backgroundColor: 'rgba(255, 255, 255, 0.06)',
-                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                          backgroundColor: '#FFFFFF',
+                          border: '1px solid #EAE5D9',
+                          boxShadow: '0 2px 0 #E3E6D7',
                         }}
                       >
-                        <p className="text-[12px] font-bold italic" style={{ color: '#CBD5E1' }}>
+                        <p className="text-[12px] font-bold italic" style={{ color: '#6B5847' }}>
                           {profile!.motto}
                         </p>
                       </div>
