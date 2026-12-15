@@ -99,6 +99,13 @@ export interface PreTripTask {
   createdAt?: string;
 }
 
+export interface ExpenseItem {
+  id: string;
+  name: string;
+  amount: number;
+  splitWithIds: string[];
+}
+
 export interface Expense {
   id: string;
   amount: number;
@@ -113,6 +120,9 @@ export interface Expense {
   notes?: string;
   paymentMethod?: string;
   customSplits?: Record<string, number>;
+  items?: ExpenseItem[];
+  adjustmentAmount?: number;
+  adjustmentLabel?: string;
   timestamp?: string;
   updatedAt?: string;
   // Legacy fields for backward compatibility

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { MainTab, Trip, UserProfile, Member } from './types';
 import { subscribeToAuth, db } from './services/firebase';
@@ -10,7 +10,7 @@ import { ProfileView } from './components/ProfileView';
 import { BackgroundDoodles } from './components/BackgroundDoodles';
 import { ThemedBottomNav } from './components/ThemedBottomNav';
 import { User } from 'firebase/auth';
-import { Home, Map as MapIcon, PlusCircle, User as UserIcon, MapPin, Plus, Compass } from 'lucide-react';
+import { Home, Map as MapIcon, PlusCircle, User as UserIcon, MapPin, Plus, Compass, Calendar, Users, AlertCircle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 const App: React.FC = () => {
@@ -27,7 +27,49 @@ const App: React.FC = () => {
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [joinStep, setJoinStep] = useState<'confirm' | 'select'>('confirm');
   const [isJoiningLoading, setIsJoiningLoading] = useState(false);
+  const [isSubmittingJoin, setIsSubmittingJoin] = useState(false);
+  const [joinNotice, setJoinNotice] = useState<string | null>(null);
+  const joinNoticeTimerRef = useRef<number | null>(null);
   const [isFirstLoad, setIsFirstLoad] = useState(() => !sessionStorage.getItem('app_initialized'));
+
+  const clearTripIdFromUrl = () => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('tripId')) {
+      url.searchParams.delete('tripId');
+      const nextSearch = url.searchParams.toString();
+      const nextUrl = `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+  };
+
+  const showJoinNotice = (message: string) => {
+    setJoinNotice(message);
+    if (joinNoticeTimerRef.current) {
+      window.clearTimeout(joinNoticeTimerRef.current);
+    }
+    joinNoticeTimerRef.current = window.setTimeout(() => {
+      setJoinNotice(null);
+      joinNoticeTimerRef.current = null;
+    }, 4500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (joinNoticeTimerRef.current) {
+        window.clearTimeout(joinNoticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCloseJoinModal = () => {
+    if (isSubmittingJoin) return;
+    setShowJoinModal(false);
+    setJoiningTripId(null);
+    setPendingTrip(null);
+    setPendingMembers([]);
+    setJoinStep('confirm');
+    clearTripIdFromUrl();
+  };
 
   // Handle URL parameters for sharing
   useEffect(() => {
@@ -50,22 +92,26 @@ const App: React.FC = () => {
 
   // Check if user needs to join the trip
   useEffect(() => {
-    if (joiningTripId && user && !loading) {
-      console.log("Processing join trip for:", joiningTripId);
-      const isMember = trips.some(t => t.id === joiningTripId || t.inviteCode?.toUpperCase() === joiningTripId.toUpperCase());
-      if (!isMember) {
-        console.log("User is not a member, showing join modal");
-        setJoinStep('confirm');
-        setShowJoinModal(true);
+    if (joiningTripId && user && !loading && !isSubmittingJoin) {
+      const normalized = joiningTripId.trim();
+      const existingTrip = trips.find(
+        t => t.id === normalized || t.inviteCode?.toUpperCase() === normalized.toUpperCase()
+      );
+      if (!existingTrip) {
+        if (!showJoinModal) {
+          setJoinStep('confirm');
+          setShowJoinModal(true);
+        }
       } else {
-        console.log("User is already a member, navigating to trip");
-        // If already a member, navigate to it
-        const trip = trips.find(t => t.id === joiningTripId || t.inviteCode?.toUpperCase() === joiningTripId.toUpperCase());
-        if (trip) navigate(`/trip/${trip.id}`);
+        clearTripIdFromUrl();
+        setShowJoinModal(false);
         setJoiningTripId(null);
+        setPendingTrip(null);
+        setPendingMembers([]);
+        navigate(`/trip/${existingTrip.id}`);
       }
     }
-  }, [joiningTripId, user, trips, loading]);
+  }, [joiningTripId, user, trips, loading, isSubmittingJoin, showJoinModal, navigate]);
 
   // Quick expense shortcut URL: ?quick=expense -> active ongoing trip, else closest upcoming trip
   useEffect(() => {
@@ -127,105 +173,128 @@ const App: React.FC = () => {
     }
   }, [loading, user, trips, location.pathname, location.search, joiningTripId, navigate]);
 
-  const fetchPendingTripDetails = async () => {
-    if (!joiningTripId || !user) {
-      console.log("Fetch skipped: joiningTripId or user missing", { joiningTripId, user: !!user });
-      return;
-    }
-    setIsJoiningLoading(true);
-    const searchCode = joiningTripId.trim();
-    console.log("--- Starting Deep Search ---");
-    console.log("Search target:", searchCode);
-    console.log("Current user UID:", user.uid);
+  // Pre-fetch trip preview and members as soon as the join modal opens
+  useEffect(() => {
+    if (!showJoinModal || !joiningTripId || !user?.uid) return;
+    let cancelled = false;
 
-    try {
-      // 1. Try fetching by exact Document ID first
-      console.log("Step 1: Fetching by Doc ID...");
-      let tripSnap = await getDoc(doc(db, 'trips', searchCode));
-      let finalTripId: string | null = null;
+    const loadPendingTripDetails = async () => {
+      setIsJoiningLoading(true);
+      setPendingTrip(null);
+      setPendingMembers([]);
+      const searchCode = joiningTripId.trim();
 
-      if (tripSnap.exists()) {
-        finalTripId = searchCode;
-        console.log("Success: Found by Doc ID");
-      } else {
-        console.log("Doc ID not found, Step 2: Querying inviteCode field...");
-        
-        // Search for exact match
-        const qRaw = query(collection(db, 'trips'), where('inviteCode', '==', searchCode), limit(1));
-        const snapRaw = await getDocs(qRaw);
-        
-        if (!snapRaw.empty) {
-          finalTripId = snapRaw.docs[0].id;
-          tripSnap = snapRaw.docs[0];
-          console.log("Success: Found by raw inviteCode");
+      try {
+        // 1. Try fetching by exact Document ID first
+        let tripSnap = await getDoc(doc(db, 'trips', searchCode));
+        let finalTripId: string | null = null;
+
+        if (tripSnap.exists()) {
+          finalTripId = searchCode;
         } else {
-          // Step 3: Try Prefix search (for cases like 7GXZz2IE which is a prefix of the ID)
-          console.log("InviteCode search empty, trying prefix search on Document ID...");
-          const qPrefix = query(
-            collection(db, 'trips'), 
-            orderBy(documentId()), 
-            startAt(searchCode), 
-            endAt(searchCode + '\uf8ff'), 
-            limit(1)
-          );
-          const snapPrefix = await getDocs(qPrefix);
-          
-          if (!snapPrefix.empty) {
-            finalTripId = snapPrefix.docs[0].id;
-            tripSnap = snapPrefix.docs[0];
-            console.log("Success: Found by ID prefix:", finalTripId);
+          // 2. Query exact inviteCode
+          const qRaw = query(collection(db, 'trips'), where('inviteCode', '==', searchCode), limit(1));
+          const snapRaw = await getDocs(qRaw);
+
+          if (!snapRaw.empty) {
+            finalTripId = snapRaw.docs[0].id;
+            tripSnap = snapRaw.docs[0];
           } else {
-            // Last Try: uppercase search (our generator uses uppercase)
-            console.log("Prefix search empty, trying uppercase inviteCode...");
-            const qUpper = query(collection(db, 'trips'), where('inviteCode', '==', searchCode.toUpperCase()), limit(1));
-            const snapUpper = await getDocs(qUpper);
-            
-            if (!snapUpper.empty) {
-              finalTripId = snapUpper.docs[0].id;
-              tripSnap = snapUpper.docs[0];
-              console.log("Success: Found by uppercase inviteCode");
+            // 3. Try prefix search on Document ID
+            const qPrefix = query(
+              collection(db, 'trips'),
+              orderBy(documentId()),
+              startAt(searchCode),
+              endAt(searchCode + '\uf8ff'),
+              limit(1)
+            );
+            const snapPrefix = await getDocs(qPrefix);
+
+            if (!snapPrefix.empty) {
+              finalTripId = snapPrefix.docs[0].id;
+              tripSnap = snapPrefix.docs[0];
+            } else {
+              // 4. Try uppercase inviteCode
+              const qUpper = query(collection(db, 'trips'), where('inviteCode', '==', searchCode.toUpperCase()), limit(1));
+              const snapUpper = await getDocs(qUpper);
+
+              if (!snapUpper.empty) {
+                finalTripId = snapUpper.docs[0].id;
+                tripSnap = snapUpper.docs[0];
+              }
             }
           }
         }
-      }
 
-      if (tripSnap && tripSnap.exists() && finalTripId) {
-        const tripData = { id: finalTripId, ...tripSnap.data() } as Trip;
-        console.log("Trip data retrieved:", tripData.name);
-        setPendingTrip(tripData);
-        
-        // Fetch members to choose identity
-        console.log("Step 4: Fetching members...");
-        const membersSnap = await getDocs(collection(db, 'trips', finalTripId, 'members'));
-        const members = membersSnap.docs.map(d => {
-          const data = d.data();
-          return {
-            id: d.id,
-            ...data,
-            avatar: data.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${d.id}`
-          } as Member;
-        });
-        console.log("Members fetched:", members.length);
-        setPendingMembers(members);
-        setJoinStep('select');
-      } else {
-        console.error("CRITICAL: Trip not found after all attempts");
-        alert(`找不到編號為「${searchCode}」的旅程。\n\n請聯絡建立者確認這是否為正確的「旅程編號」（可以在該旅程的分享頁面中找到，通常為 6 位大寫英數組合）。`);
+        if (cancelled) return;
+
+        if (tripSnap && tripSnap.exists() && finalTripId) {
+          const tripData = { id: finalTripId, ...tripSnap.data() } as Trip;
+
+          // If user is already in this trip (e.g. resolved via inviteCode/prefix), enter directly
+          if (tripData.memberUids?.includes(user.uid) || tripData.ownerUid === user.uid) {
+            clearTripIdFromUrl();
+            setShowJoinModal(false);
+            setJoiningTripId(null);
+            setPendingTrip(null);
+            setPendingMembers([]);
+            navigate(`/trip/${finalTripId}`);
+            return;
+          }
+
+          const membersSnap = await getDocs(collection(db, 'trips', finalTripId, 'members'));
+          if (cancelled) return;
+
+          const members = membersSnap.docs.map(d => {
+            const data = d.data();
+            return {
+              id: d.id,
+              ...data,
+              avatar: data.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${d.id}`
+            } as Member;
+          });
+
+          setPendingTrip(tripData);
+          setPendingMembers(members);
+        } else {
+          showJoinNotice(`找不到編號為「${searchCode}」的旅程，請確認邀請連結或旅程編號是否正確。`);
+          clearTripIdFromUrl();
+          setJoiningTripId(null);
+          setShowJoinModal(false);
+          setPendingTrip(null);
+          setPendingMembers([]);
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        console.error("Join preview fetch failed:", err);
+        showJoinNotice(`無法讀取旅程資訊：${err?.message || '請檢查網路連線後重試'}`);
+        clearTripIdFromUrl();
         setJoiningTripId(null);
         setShowJoinModal(false);
+        setPendingTrip(null);
+        setPendingMembers([]);
+      } finally {
+        if (!cancelled) {
+          setIsJoiningLoading(false);
+        }
       }
-    } catch (err: any) {
-      console.error("Join process crashed:", err);
-      const errMsg = err.message || "未知錯誤";
-      alert(`發生錯誤：${errMsg}\n\n這可能是網路連線問題，請稍後再試。`);
-    } finally {
-      setIsJoiningLoading(false);
-    }
-  };
+    };
+
+    loadPendingTripDetails();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showJoinModal, joiningTripId, user?.uid, navigate]);
+
+  const placeholderMembers = pendingMembers.filter(
+    m => m.id.startsWith('temp') || m.id.startsWith('m')
+  );
 
   const handleJoinTripAs = async (memberId?: string) => {
-    if (!pendingTrip || !user) return;
-    
+    if (!pendingTrip || !user || isSubmittingJoin) return;
+    setIsSubmittingJoin(true);
+
     try {
       // 1. Update trip memberUids
       await updateDoc(doc(db, 'trips', pendingTrip.id), {
@@ -237,7 +306,7 @@ const App: React.FC = () => {
         const isPlaceholder = memberId.startsWith('m') || memberId.startsWith('temp');
         if (!isPlaceholder) {
           console.error("Security: Attempted to claim a non-placeholder member ID");
-          alert("此身份已被其他真實使用者使用，無法認領。");
+          showJoinNotice("此身份已被其他真實使用者使用，無法認領。");
           return;
         }
 
@@ -316,15 +385,49 @@ const App: React.FC = () => {
         });
       }
 
-      navigate(`/trip/${pendingTrip.id}`);
+      const targetTripId = pendingTrip.id;
+      clearTripIdFromUrl();
       setShowJoinModal(false);
       setJoiningTripId(null);
       setPendingTrip(null);
       setPendingMembers([]);
+      setJoinStep('confirm');
+      navigate(`/trip/${targetTripId}`);
     } catch (err) {
       console.error("Join error:", err);
-      alert("加入失敗，請稍後再試。");
+      showJoinNotice("加入失敗，請稍後再試。");
+    } finally {
+      setIsSubmittingJoin(false);
     }
+  };
+
+  const handleConfirmJoin = () => {
+    if (!pendingTrip || isSubmittingJoin) return;
+    if (placeholderMembers.length > 0) {
+      setJoinStep('select');
+    } else {
+      handleJoinTripAs('new');
+    }
+  };
+
+  const formatJoinDateRange = (startDate?: string, endDate?: string): string => {
+    if (!startDate && !endDate) return '';
+    const fmt = (d: string) => d.replace(/-/g, '.');
+    if (startDate && endDate) {
+      if (startDate === endDate) return fmt(startDate);
+      const [sY] = startDate.split('-');
+      const [eY, eM, eD] = endDate.split('-');
+      if (sY && eY && sY === eY && eM && eD) {
+        return `${fmt(startDate)} – ${eM}.${eD}`;
+      }
+      return `${fmt(startDate)} – ${fmt(endDate)}`;
+    }
+    return fmt(startDate || endDate || '');
+  };
+
+  const formatJoinLocation = (trip: Trip): string => {
+    const parts = [trip.country?.trim(), trip.city?.trim()].filter(Boolean);
+    return parts.join(' / ');
   };
 
   const normalizeProfileTheme = (rawTheme?: string): UserProfile['profileTheme'] => {
@@ -680,75 +783,196 @@ const App: React.FC = () => {
         </Routes>
       </div>
 
+      {/* Join Notice Toast */}
+      <AnimatePresence>
+        {joinNotice && (
+          <motion.div
+            initial={{ opacity: 0, y: -16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -16 }}
+            className="fixed top-5 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-2rem)] max-w-sm"
+          >
+            <div className="bg-slate-900 text-white rounded-2xl px-4 py-3 shadow-xl flex items-start gap-2.5">
+              <AlertCircle size={18} className="text-amber-400 shrink-0 mt-0.5" />
+              <p className="text-xs font-bold leading-relaxed flex-1">{joinNotice}</p>
+              <button
+                onClick={() => setJoinNotice(null)}
+                className="text-slate-400 hover:text-white transition-colors p-0.5 shrink-0"
+                aria-label="關閉提示"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Join Trip Modal */}
       <AnimatePresence>
         {showJoinModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-5">
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="absolute inset-0 bg-slate-900/60 backdrop-blur-md"
-              onClick={() => { if (!isJoiningLoading) { setShowJoinModal(false); setJoiningTripId(null); setPendingTrip(null); } }}
+              onClick={handleCloseJoinModal}
             />
             <motion.div 
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              initial={{ opacity: 0, scale: 0.92, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="relative w-full max-w-sm bg-white rounded-[40px] p-8 shadow-2xl flex flex-col items-center"
+              exit={{ opacity: 0, scale: 0.92, y: 20 }}
+              className="relative w-full max-w-sm bg-white rounded-[32px] p-6 shadow-2xl flex flex-col items-center"
             >
               {joinStep === 'confirm' ? (
-                <>
-                  <div className="w-20 h-20 bg-sky-50 rounded-full flex items-center justify-center mb-6 text-sky-500">
-                    <Compass size={40} />
-                  </div>
-                  <h3 className="text-xl font-black text-slate-800 mb-2 text-center">加入新的旅程？</h3>
-                  <p className="text-slate-400 text-xs font-bold mb-8 leading-relaxed text-center">
-                    您獲邀加入一個新的旅程！<br/>點擊下方按鈕即可開始與夥伴們同步計畫。
-                  </p>
-                  <div className="flex w-full gap-3">
-                    <button 
-                      onClick={() => { setShowJoinModal(false); setJoiningTripId(null); }}
-                      className="flex-1 py-4 rounded-2xl bg-slate-100 text-slate-500 text-sm font-black active:scale-95 transition-all"
+                isJoiningLoading || !pendingTrip ? (
+                  <div className="w-full py-6 flex flex-col items-center">
+                    <div className="w-10 h-10 border-[3px] border-slate-200 border-t-sky-500 rounded-full animate-spin mb-4" />
+                    <p className="text-sm font-black text-slate-700 mb-1">正在讀取旅程資訊...</p>
+                    <p className="text-xs font-bold text-slate-400 mb-6">請稍候片刻</p>
+                    <button
+                      onClick={handleCloseJoinModal}
+                      className="w-full py-3.5 rounded-2xl bg-slate-100 text-slate-500 text-sm font-black active:scale-95 transition-all"
                     >
                       先不要
                     </button>
-                    <button 
-                      onClick={fetchPendingTripDetails}
-                      disabled={isJoiningLoading}
-                      className="flex-[2] py-4 rounded-2xl bg-sky-500 text-white text-sm font-black shadow-lg shadow-sky-100 active:scale-95 transition-all disabled:opacity-50"
-                    >
-                      {isJoiningLoading ? '讀取中...' : '立刻加入'}
-                    </button>
                   </div>
-                </>
+                ) : (
+                  (() => {
+                    const dateText = formatJoinDateRange(pendingTrip.startDate, pendingTrip.endDate);
+                    const locationText = formatJoinLocation(pendingTrip);
+                    const metaLine = [dateText, locationText].filter(Boolean).join(' · ');
+                    const companionCount =
+                      pendingMembers.length > 0
+                        ? pendingMembers.length
+                        : pendingTrip.memberUids?.length || 0;
+                    const visibleMembers = pendingMembers.slice(0, 5);
+                    const extraCount = Math.max(0, pendingMembers.length - visibleMembers.length);
+
+                    return (
+                      <div className="w-full flex flex-col">
+                        <div className="w-full rounded-2xl overflow-hidden bg-slate-50 border border-slate-100 mb-5">
+                          {pendingTrip.coverImage ? (
+                            <img
+                              src={pendingTrip.coverImage}
+                              alt={pendingTrip.name}
+                              className="h-28 w-full object-cover"
+                            />
+                          ) : (
+                            <div className="h-28 w-full bg-gradient-to-br from-sky-100 via-indigo-50 to-amber-50 flex items-center justify-center text-sky-500/75">
+                              <Compass size={38} />
+                            </div>
+                          )}
+
+                          <div className="p-4">
+                            <h3 className="text-lg font-black text-slate-800 leading-snug mb-1.5">
+                              加入「{pendingTrip.name}」？
+                            </h3>
+
+                            {metaLine && (
+                              <div className="flex items-start gap-1.5 text-xs font-bold text-slate-500 mb-3">
+                                <Calendar size={13} className="shrink-0 mt-0.5 text-slate-400" />
+                                <span className="leading-relaxed">{metaLine}</span>
+                              </div>
+                            )}
+
+                            <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-200/70">
+                              <div className="flex items-center -space-x-2">
+                                {visibleMembers.length > 0 ? (
+                                  <>
+                                    {visibleMembers.map((m) => (
+                                      <img
+                                        key={m.id}
+                                        src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`}
+                                        alt={m.name}
+                                        title={m.name}
+                                        className="w-7 h-7 rounded-full object-cover ring-2 ring-white bg-slate-200"
+                                      />
+                                    ))}
+                                    {extraCount > 0 && (
+                                      <span className="w-7 h-7 rounded-full bg-slate-200 text-slate-600 text-[10px] font-black ring-2 ring-white flex items-center justify-center">
+                                        +{extraCount}
+                                      </span>
+                                    )}
+                                  </>
+                                ) : (
+                                  <span className="w-7 h-7 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center">
+                                    <Users size={13} />
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-xs font-bold text-slate-500">
+                                {companionCount > 0 ? `已有 ${companionCount} 位旅伴` : '邀請您一起規劃'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex w-full gap-3">
+                          <button 
+                            onClick={handleCloseJoinModal}
+                            disabled={isSubmittingJoin}
+                            className="flex-1 py-3.5 rounded-2xl bg-slate-100 text-slate-500 text-sm font-black active:scale-95 transition-all disabled:opacity-50"
+                          >
+                            先不要
+                          </button>
+                          <button 
+                            onClick={handleConfirmJoin}
+                            disabled={isSubmittingJoin || !pendingTrip}
+                            className="flex-[2] py-3.5 rounded-2xl bg-sky-500 text-white text-sm font-black shadow-lg shadow-sky-100 active:scale-95 transition-all disabled:opacity-50"
+                          >
+                            {isSubmittingJoin ? '加入中...' : '立刻加入'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()
+                )
               ) : (
                 <div className="w-full">
-                  <h3 className="text-lg font-black text-slate-800 mb-2">確認您的身份</h3>
-                  <p className="text-slate-400 text-xs font-bold mb-6">請選擇您在旅程中的預設身份，或新增自己為新成員。</p>
+                  {pendingTrip && (
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 text-sky-600 text-xs font-black mb-3 max-w-full">
+                      <Compass size={13} className="shrink-0" />
+                      <span className="truncate">加入「{pendingTrip.name}」</span>
+                    </div>
+                  )}
+                  <h3 className="text-lg font-black text-slate-800 mb-1.5">確認您的身份</h3>
+                  <p className="text-slate-400 text-xs font-bold mb-5">請選擇您在旅程中的預設身份，或新增自己為新成員。</p>
                   
-                  <div className="space-y-3 max-h-[300px] overflow-y-auto no-scrollbar mb-8">
+                  <div className="space-y-2.5 max-h-[280px] overflow-y-auto no-scrollbar mb-5">
                     {/* Only show members who aren't already linked to a real user UID (placeholders) */}
-                    {pendingMembers.filter(m => m.id.startsWith('temp') || m.id.startsWith('m')).map(m => (
+                    {placeholderMembers.map(m => (
                       <button
                         key={m.id}
+                        disabled={isSubmittingJoin}
                         onClick={() => handleJoinTripAs(m.id)}
-                        className="w-full flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100 hover:border-sky-300 transition-all text-left"
+                        className="w-full flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100 hover:border-sky-300 transition-all text-left disabled:opacity-50"
                       >
                         <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} className="w-10 h-10 rounded-full object-cover" />
                         <span className="text-sm font-black text-slate-700">{m.name}</span>
                       </button>
                     ))}
                     <button
+                      disabled={isSubmittingJoin}
                       onClick={() => handleJoinTripAs('new')}
-                      className="w-full flex items-center gap-3 p-3 bg-sky-50 rounded-2xl border border-sky-100 hover:border-sky-300 transition-all text-left"
+                      className="w-full flex items-center gap-3 p-3 bg-sky-50 rounded-2xl border border-sky-100 hover:border-sky-300 transition-all text-left disabled:opacity-50"
                     >
                       <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-sky-500 border border-sky-100">
                         <Plus size={20} />
                       </div>
-                      <span className="text-sm font-black text-sky-600">這是新成員（我自己）</span>
+                      <span className="text-sm font-black text-sky-600">
+                        {isSubmittingJoin ? '加入中...' : '這是新成員（我自己）'}
+                      </span>
                     </button>
                   </div>
+
+                  <button
+                    onClick={() => setJoinStep('confirm')}
+                    disabled={isSubmittingJoin}
+                    className="w-full py-3 rounded-2xl bg-slate-100 text-slate-500 text-xs font-black active:scale-95 transition-all disabled:opacity-50"
+                  >
+                    返回上一步
+                  </button>
                 </div>
               )}
             </motion.div>

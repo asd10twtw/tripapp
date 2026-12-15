@@ -1,12 +1,26 @@
 
-import React, { useState, useEffect, useRef } from 'react';
-import { Expense, Member, EventCategory, UserProfile } from '../types';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Expense, ExpenseItem, Member, EventCategory, UserProfile } from '../types';
 import { CATEGORY_ICONS } from '../constants';
 import { Plus, Users, Calendar, X, ChevronRight, Trash2, Check, Landmark, ArrowRight, ExternalLink, Clock, ChevronDown, Tag, PieChart, CreditCard, ChevronLeft, Loader2 } from 'lucide-react';
 import { db } from '../services/firebase';
-import { collection, query, onSnapshot, addDoc, updateDoc, deleteDoc, doc, orderBy, setDoc, getDoc } from 'firebase/firestore';
+import { collection, query, onSnapshot, addDoc, updateDoc, deleteDoc, doc, orderBy, setDoc, getDoc, deleteField } from 'firebase/firestore';
 import { PieChart as RePieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
+
+type SplitMode = 'equal' | 'custom' | 'items';
+type AdjustmentType = 'none' | 'discount' | 'fee';
+
+interface DraftExpenseItem {
+  id: string;
+  name: string;
+  amount: string;
+  splitWithIds: string[];
+}
+
+const ZERO_DECIMAL_CURRENCIES = new Set(['TWD', 'KRW', 'JPY', 'VND']);
+
+const createDraftItemId = () => `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
 interface ExpenseViewProps {
   members: Member[];
@@ -118,9 +132,136 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
   }, [members, payer, currentUser]);
   const [selectedSplits, setSelectedSplits] = useState<string[]>([]);
   const [customSplits, setCustomSplits] = useState<Record<string, string>>({});
-  const [isCustomSplit, setIsCustomSplit] = useState(false);
+  const [splitMode, setSplitMode] = useState<SplitMode>('equal');
+  const [draftItems, setDraftItems] = useState<DraftExpenseItem[]>([]);
+  const [adjustmentType, setAdjustmentType] = useState<AdjustmentType>('none');
+  const [adjustmentAmountStr, setAdjustmentAmountStr] = useState('');
+  const [adjustmentLabel, setAdjustmentLabel] = useState('');
+  const [adjustmentPercent, setAdjustmentPercent] = useState<number | null>(null);
+  const [expandedReceiptIds, setExpandedReceiptIds] = useState<Set<string>>(new Set());
+  const [formError, setFormError] = useState<string | null>(null);
   const [newDate, setNewDate] = useState(new Date().toISOString().split('T')[0]);
   const [newTime, setNewTime] = useState('');
+
+  const toggleReceiptExpand = (expId: string) => {
+    setExpandedReceiptIds(prev => {
+      const next = new Set(prev);
+      if (next.has(expId)) next.delete(expId);
+      else next.add(expId);
+      return next;
+    });
+  };
+
+  const getCurrentMemberId = () => {
+    const me = members.find(m => m.id === currentUser?.uid);
+    return me?.id || payer || members[0]?.id || '';
+  };
+
+  const makeBlankDraftItem = (defaultSplitIds?: string[]): DraftExpenseItem => ({
+    id: createDraftItemId(),
+    name: '',
+    amount: '',
+    splitWithIds: defaultSplitIds && defaultSplitIds.length > 0 ? [...defaultSplitIds] : members.map(m => m.id),
+  });
+
+  const handleSwitchSplitMode = (mode: SplitMode) => {
+    setSplitMode(mode);
+    setFormError(null);
+    setManuallyEditedIds(new Set());
+    if (mode === 'items' && draftItems.length === 0) {
+      setDraftItems([makeBlankDraftItem()]);
+    }
+  };
+
+  // Proportional multi-item calculation (live preview & save source of truth)
+  const itemsSummary = useMemo(() => {
+    const memberRawSubtotal: Record<string, number> = {};
+    let itemsSubtotalRaw = 0;
+    let validItemCount = 0;
+    let hasPricedItemWithoutMembers = false;
+
+    draftItems.forEach(item => {
+      const amt = parseFloat(item.amount);
+      if (!isNaN(amt) && amt > 0) {
+        if (item.splitWithIds.length === 0) {
+          hasPricedItemWithoutMembers = true;
+          return;
+        }
+        validItemCount += 1;
+        itemsSubtotalRaw += amt;
+        const share = amt / item.splitWithIds.length;
+        item.splitWithIds.forEach(uid => {
+          memberRawSubtotal[uid] = (memberRawSubtotal[uid] || 0) + share;
+        });
+      }
+    });
+
+    const itemsSubtotal = Math.round(itemsSubtotalRaw * 100) / 100;
+
+    let rawAdjMagnitude = 0;
+    if (adjustmentType !== 'none') {
+      if (adjustmentPercent !== null) {
+        const adjFactor = ZERO_DECIMAL_CURRENCIES.has(inputCurrency) ? 1 : 100;
+        rawAdjMagnitude = Math.round(itemsSubtotal * (adjustmentPercent / 100) * adjFactor) / adjFactor;
+      } else {
+        const parsedAdj = parseFloat(adjustmentAmountStr);
+        rawAdjMagnitude = !isNaN(parsedAdj) ? Math.abs(parsedAdj) : 0;
+      }
+    }
+
+    const signedAdjustment =
+      adjustmentType === 'discount'
+        ? -rawAdjMagnitude
+        : adjustmentType === 'fee'
+        ? rawAdjMagnitude
+        : 0;
+
+    const finalTotal = Math.max(0, Math.round((itemsSubtotal + signedAdjustment) * 100) / 100);
+
+    const finalCustomSplits: Record<string, number> = {};
+    if (itemsSubtotal > 0 && finalTotal > 0) {
+      const scale = finalTotal / itemsSubtotal;
+      const hasFractionalTotal = Math.abs(finalTotal - Math.round(finalTotal)) > 0.0001;
+      const factor = ZERO_DECIMAL_CURRENCIES.has(inputCurrency) && !hasFractionalTotal ? 1 : 100;
+
+      const entries = Object.entries(memberRawSubtotal).filter(([, raw]) => raw > 0);
+      let roundedSum = 0;
+      entries.forEach(([uid, raw]) => {
+        const val = Math.round(raw * scale * factor) / factor;
+        finalCustomSplits[uid] = val;
+        roundedSum += val;
+      });
+
+      const diff = Math.round((finalTotal - roundedSum) * factor) / factor;
+      if (Math.abs(diff) > 0 && entries.length > 0) {
+        let maxUid = entries[0][0];
+        let maxVal = finalCustomSplits[maxUid] ?? 0;
+        entries.forEach(([uid]) => {
+          const v = finalCustomSplits[uid] ?? 0;
+          if (v > maxVal) {
+            maxVal = v;
+            maxUid = uid;
+          }
+        });
+        finalCustomSplits[maxUid] = Math.max(0, Math.round((finalCustomSplits[maxUid] + diff) * factor) / factor);
+      }
+    }
+
+    const activeSplitIds = Object.entries(finalCustomSplits)
+      .filter(([, amt]) => amt > 0)
+      .map(([uid]) => uid);
+
+    return {
+      itemsSubtotal,
+      rawAdjMagnitude,
+      signedAdjustment,
+      finalTotal,
+      finalCustomSplits,
+      activeSplitIds,
+      validItemCount,
+      hasPricedItemWithoutMembers,
+    };
+  }, [draftItems, adjustmentType, adjustmentAmountStr, adjustmentPercent, inputCurrency]);
 
   const getCurrentTime = () => {
     const now = new Date();
@@ -227,7 +368,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
   };
 
   useEffect(() => {
-    if (isCustomSplit && amountInput && selectedSplits.length > 0) {
+    if (splitMode === 'custom' && amountInput && selectedSplits.length > 0) {
        const totalAmount = parseFloat(amountInput) || 0;
        const others = selectedSplits.filter(id => !manuallyEditedIds.has(id));
        if (others.length > 0) {
@@ -250,7 +391,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
          if (changed) setCustomSplits(newSplits);
        }
     }
-  }, [amountInput, isCustomSplit, selectedSplits.length, manuallyEditedIds]);
+  }, [amountInput, splitMode, selectedSplits.length, manuallyEditedIds]);
 
   // 新增分類的處理函式
   const handleAddNewCategory = async (e: React.MouseEvent) => {
@@ -313,6 +454,14 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                 data.customSplits[m.id] = data.customSplits[lId];
                 delete data.customSplits[lId];
               }
+              if (Array.isArray(data.items)) {
+                data.items = data.items.map((item: any) => ({
+                  ...item,
+                  splitWithIds: Array.isArray(item.splitWithIds)
+                    ? item.splitWithIds.map((id: string) => id === lId ? m.id : id)
+                    : [],
+                }));
+              }
             });
           }
         });
@@ -334,21 +483,78 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
 
   const handleSave = async () => {
     if (isSaving) return;
-    
-    const inputTotal = parseFloat(amountInput || '0');
-    if (!amountInput || isNaN(inputTotal) || !description.trim()) { 
-      alert("請輸入金額與描述！"); 
-      return; 
-    }
-    if (selectedSplits.length === 0) { 
-      alert("請選擇分帳人！"); 
-      return; 
-    }
+    setFormError(null);
 
-    setIsSaving(true);
-    try {
-      let finalCustomSplits: Record<string, number> | null = null;
-      if (isCustomSplit) {
+    let amount = 0;
+    let finalSplitIds: string[] = selectedSplits;
+    let finalCustomSplits: Record<string, number> | null = null;
+    let finalItems: ExpenseItem[] | null = null;
+    let finalAdjustmentAmount: number | null = null;
+    let finalAdjustmentLabel: string | null = null;
+    let resolvedDescription = description.trim();
+
+    if (splitMode === 'items') {
+      if (itemsSummary.hasPricedItemWithoutMembers) {
+        setFormError('請為每個有金額的品項至少選擇 1 位分攤人！');
+        return;
+      }
+
+      const cleanedItems: ExpenseItem[] = [];
+      draftItems.forEach((item, idx) => {
+        const amt = parseFloat(item.amount);
+        if (!isNaN(amt) && amt > 0 && item.splitWithIds.length > 0) {
+          cleanedItems.push({
+            id: item.id || createDraftItemId(),
+            name: item.name.trim() || `品項 ${idx + 1}`,
+            amount: Math.round(amt * 100) / 100,
+            splitWithIds: [...item.splitWithIds],
+          });
+        }
+      });
+
+      if (cleanedItems.length === 0) {
+        setFormError('請至少輸入 1 個有效品項與金額！');
+        return;
+      }
+      if (itemsSummary.finalTotal <= 0) {
+        setFormError('折抵後的總金額須大於 0，請確認折扣金額！');
+        return;
+      }
+      if (!resolvedDescription) {
+        const firstNamed = cleanedItems.find(it => it.name && !it.name.startsWith('品項 '));
+        if (firstNamed) {
+          resolvedDescription = cleanedItems.length === 1
+            ? firstNamed.name
+            : `${firstNamed.name} 等 ${cleanedItems.length} 項`;
+        } else {
+          setFormError('請輸入支出描述（例如店名或消費項目）！');
+          return;
+        }
+      }
+
+      amount = itemsSummary.finalTotal;
+      finalSplitIds = itemsSummary.activeSplitIds;
+      finalCustomSplits = { ...itemsSummary.finalCustomSplits };
+      finalItems = cleanedItems;
+
+      if (adjustmentType !== 'none' && itemsSummary.signedAdjustment !== 0) {
+        finalAdjustmentAmount = itemsSummary.signedAdjustment;
+        finalAdjustmentLabel =
+          adjustmentLabel.trim() ||
+          (adjustmentType === 'discount' ? '折扣／退稅' : '服務費／稅金');
+      }
+    } else {
+      const inputTotal = parseFloat(amountInput || '0');
+      if (!amountInput || isNaN(inputTotal) || inputTotal <= 0 || !resolvedDescription) {
+        setFormError('請輸入金額與描述！');
+        return;
+      }
+      if (selectedSplits.length === 0) {
+        setFormError('請選擇分帳人！');
+        return;
+      }
+
+      if (splitMode === 'custom') {
         let sum = 0;
         finalCustomSplits = {};
         for (const id of selectedSplits) {
@@ -358,36 +564,36 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
         }
         // Allow tiny rounding difference (0.5)
         if (Math.abs(sum - inputTotal) > 0.5) {
-          alert(`自定義金額總和 (${sum.toFixed(2)}) 不等於總額 (${inputTotal})！\n差異: ${(sum - inputTotal).toFixed(2)}`);
-          setIsSaving(false);
+          setFormError(`自定義金額總和 (${sum.toFixed(2)}) 不等於總額 (${inputTotal})，差異 ${(sum - inputTotal).toFixed(2)}`);
           return;
         }
       }
 
-      let amount = inputTotal;
-      let amountTWD = 0;
-      const rateToUse = rates[inputCurrency] || DEFAULT_RATES[inputCurrency] || 1;
+      amount = inputTotal;
+      finalSplitIds = selectedSplits;
+    }
 
-      if (inputCurrency === 'TWD') {
-          amountTWD = Math.round(inputTotal);
-      } else {
-          amountTWD = Math.round(inputTotal * rateToUse);
-      }
-      
+    setIsSaving(true);
+    try {
+      const rateToUse = rates[inputCurrency] || DEFAULT_RATES[inputCurrency] || 1;
+      const amountTWD = inputCurrency === 'TWD'
+        ? Math.round(amount)
+        : Math.round(amount * rateToUse);
+
       const now = new Date().toISOString();
-      const data: any = { 
-        amount, 
-        amountTWD, 
-        currency: inputCurrency, 
-        category, 
-        description: description.trim(), 
+      const data: any = {
+        amount,
+        amountTWD,
+        currency: inputCurrency,
+        category,
+        description: resolvedDescription,
         notes: (notes || '').trim(),
-        payerId: payer || (members[0]?.id), 
-        splitWithIds: selectedSplits, 
-        date: newDate, 
-        time: newTime || '00:00', 
+        payerId: payer || (members[0]?.id),
+        splitWithIds: finalSplitIds,
+        date: newDate,
+        time: newTime || '00:00',
         updatedAt: now,
-        timestamp: now 
+        timestamp: now,
       };
 
       if (paymentMethod) {
@@ -402,16 +608,31 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
         data.customSplits = null;
       }
 
+      if (finalItems !== null) {
+        data.items = finalItems;
+        if (finalAdjustmentAmount !== null) {
+          data.adjustmentAmount = finalAdjustmentAmount;
+          data.adjustmentLabel = finalAdjustmentLabel;
+        } else if (editingId) {
+          data.adjustmentAmount = deleteField();
+          data.adjustmentLabel = deleteField();
+        }
+      } else if (editingId) {
+        data.items = deleteField();
+        data.adjustmentAmount = deleteField();
+        data.adjustmentLabel = deleteField();
+      }
+
       if (editingId) {
         await updateDoc(doc(db, 'trips', tripId, 'expenses', editingId), data);
       } else {
         await addDoc(collection(db, 'trips', tripId, 'expenses'), data);
       }
-      
+
       setIsModalOpen(false);
     } catch (error: any) {
       console.error("Save expense failed:", error);
-      alert(`儲存失敗: ${error.message || '未知錯誤'}`);
+      setFormError(`儲存失敗：${error.message || '未知錯誤'}`);
     } finally {
       setIsSaving(false);
     }
@@ -538,7 +759,10 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
   const openAddModal = () => {
     setEditingId(null); setAmountInput(''); setInputCurrency(defaultCurrency); setDescription(''); setNotes(''); setPaymentMethod(''); setCategory(EventCategory.FOOD);
     setNewDate(getLocalTodayStr()); setNewTime(getCurrentTime()); setIsAddingCategory(false);
-    setIsCustomSplit(false); setCustomSplits({});
+    setSplitMode('equal'); setCustomSplits({});
+    setDraftItems([makeBlankDraftItem(members.map(m => m.id))]);
+    setAdjustmentType('none'); setAdjustmentAmountStr(''); setAdjustmentLabel(''); setAdjustmentPercent(null);
+    setFormError(null);
     setManuallyEditedIds(new Set());
     if (members.length > 0) { 
       const me = members.find(m => m.id === currentUser.uid);
@@ -565,15 +789,45 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
     setDescription(exp.description); setNotes(exp.notes || ''); setPaymentMethod(exp.paymentMethod || ''); setCategory(exp.category); setPayer(exp.payerId);
     setSelectedSplits(exp.splitWithIds || []); setNewDate(exp.date); setNewTime(exp.time || '00:00');
     setIsAddingCategory(false);
+    setFormError(null);
     setManuallyEditedIds(new Set());
-    if (exp.customSplits) {
-      setIsCustomSplit(true);
+    if (exp.items && exp.items.length > 0) {
+      setSplitMode('items');
+      setDraftItems(
+        exp.items.map(it => ({
+          id: it.id || createDraftItemId(),
+          name: it.name || '',
+          amount: it.amount !== undefined ? it.amount.toString() : '',
+          splitWithIds: Array.isArray(it.splitWithIds) ? [...it.splitWithIds] : [],
+        }))
+      );
+      if (exp.adjustmentAmount && exp.adjustmentAmount < 0) {
+        setAdjustmentType('discount');
+        setAdjustmentAmountStr(Math.abs(exp.adjustmentAmount).toString());
+        setAdjustmentLabel(exp.adjustmentLabel || '');
+      } else if (exp.adjustmentAmount && exp.adjustmentAmount > 0) {
+        setAdjustmentType('fee');
+        setAdjustmentAmountStr(exp.adjustmentAmount.toString());
+        setAdjustmentLabel(exp.adjustmentLabel || '');
+      } else {
+        setAdjustmentType('none');
+        setAdjustmentAmountStr('');
+        setAdjustmentLabel('');
+      }
+      setAdjustmentPercent(null);
+      setCustomSplits({});
+    } else if (exp.customSplits && Object.keys(exp.customSplits).length > 0) {
+      setSplitMode('custom');
       const stringifiedSplits: Record<string, string> = {};
       Object.entries(exp.customSplits).forEach(([id, val]) => { stringifiedSplits[id] = val.toString(); });
       setCustomSplits(stringifiedSplits);
+      setDraftItems([makeBlankDraftItem(members.map(m => m.id))]);
+      setAdjustmentType('none'); setAdjustmentAmountStr(''); setAdjustmentLabel(''); setAdjustmentPercent(null);
     } else {
-      setIsCustomSplit(false);
+      setSplitMode('equal');
       setCustomSplits({});
+      setDraftItems([makeBlankDraftItem(members.map(m => m.id))]);
+      setAdjustmentType('none'); setAdjustmentAmountStr(''); setAdjustmentLabel(''); setAdjustmentPercent(null);
     }
     setIsModalOpen(true);
   };
@@ -740,7 +994,28 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                                            {exp.paymentMethod}
                                          </span>
                                        )}
-                                       {exp.customSplits && <span className="text-[8px] bg-amber-50 text-amber-500 px-1.5 py-0.5 rounded font-black border border-amber-100 uppercase tracking-tighter">Custom</span>}
+                                       {exp.items && exp.items.length > 0 ? (
+                                         <button
+                                           type="button"
+                                           onClick={(e) => {
+                                             e.stopPropagation();
+                                             toggleReceiptExpand(exp.id);
+                                           }}
+                                           className={`inline-flex items-center gap-0.5 text-[9px] px-1.5 py-0.5 rounded font-black leading-none transition-all active:scale-95 ${
+                                             theme === 'notebook'
+                                               ? 'bg-[#FFF5D6] text-[#4A3B32] border border-[#4A3B32]/40'
+                                               : 'bg-sky-50 text-sky-600 border border-sky-100 hover:bg-sky-100/70'
+                                           }`}
+                                         >
+                                           <span>🧾 {exp.items.length} 品項</span>
+                                           <ChevronDown
+                                             size={10}
+                                             className={`transition-transform duration-200 ${expandedReceiptIds.has(exp.id) ? 'rotate-180' : ''}`}
+                                           />
+                                         </button>
+                                       ) : exp.customSplits ? (
+                                         <span className="text-[8px] bg-amber-50 text-amber-500 px-1.5 py-0.5 rounded font-black border border-amber-100 uppercase tracking-tighter">Custom</span>
+                                       ) : null}
                                     </div>
                                   </div>
                               </div>
@@ -772,6 +1047,56 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                                   )}
                               </div>
                           </div>
+                          {exp.items && exp.items.length > 0 && expandedReceiptIds.has(exp.id) && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className={`rounded-xl px-3 py-2.5 space-y-1.5 text-[11px] ${
+                                theme === 'notebook'
+                                  ? 'bg-[#FAF7EE] border border-dashed border-[#4A3B32]/30'
+                                  : 'bg-slate-50/90 border border-slate-100'
+                              }`}
+                            >
+                              {exp.items.map((item, itemIdx) => {
+                                const itemSplitMembers = members.filter(m => (item.splitWithIds || []).includes(m.id));
+                                const splitNamesText =
+                                  members.length > 0 && itemSplitMembers.length === members.length
+                                    ? '全員'
+                                    : itemSplitMembers.map(m => m.name).join('、') || `${(item.splitWithIds || []).length} 人`;
+                                return (
+                                  <div key={item.id || itemIdx} className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0 flex-1">
+                                      <span className={`font-bold ${theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-700'}`}>
+                                        {item.name}
+                                      </span>
+                                      <span className={`ml-1.5 text-[10px] font-medium ${theme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400'}`}>
+                                        ({splitNamesText})
+                                      </span>
+                                    </div>
+                                    <span className={`font-bold tabular-nums shrink-0 ${theme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-700'}`}>
+                                      {formatCurrencyAmount(exp.currency || 'TWD', item.amount)}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                              {typeof exp.adjustmentAmount === 'number' && exp.adjustmentAmount !== 0 && (
+                                <div className={`flex items-center justify-between gap-2 pt-1.5 border-t border-dashed ${
+                                  theme === 'notebook' ? 'border-[#4A3B32]/25' : 'border-slate-200/80'
+                                }`}>
+                                  <span className={`text-[10px] font-bold ${
+                                    exp.adjustmentAmount < 0 ? 'text-emerald-600' : 'text-amber-600'
+                                  }`}>
+                                    {exp.adjustmentLabel || (exp.adjustmentAmount < 0 ? '折扣／退稅' : '服務費／稅金')}
+                                  </span>
+                                  <span className={`font-bold tabular-nums shrink-0 ${
+                                    exp.adjustmentAmount < 0 ? 'text-emerald-600' : 'text-amber-600'
+                                  }`}>
+                                    {exp.adjustmentAmount < 0 ? '−' : '+'}
+                                    {formatCurrencyAmount(exp.currency || 'TWD', Math.abs(exp.adjustmentAmount))}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          )}
                           {exp.notes && (
                             <div className="px-1 -mt-1">
                               <p className={`text-[10px] italic font-medium line-clamp-1 border-l-2 pl-2 ${
@@ -1076,6 +1401,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                               } else {
                                 individualShareTWD = splitIds.length > 0 ? Math.round(currentTWD / splitIds.length) : 0;
                               }
+                              const memberItems = (exp.items || []).filter(it => (it.splitWithIds || []).includes(viewingMember.id));
                               return (
                                 <div key={exp.id} className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col shadow-xs gap-3">
                                   <div className="flex items-center justify-between">
@@ -1084,7 +1410,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                                       <div className="min-w-0">
                                         <div className="text-sm font-bold text-slate-700 truncate">{exp.description}</div>
                                         <div className="text-[10px] text-slate-300 font-bold uppercase flex items-center gap-1">
-                                            <Users size={10}/> {splitIds.length} 人分擔 {exp.customSplits && "· 自定義"}
+                                            <Users size={10}/> {splitIds.length} 人分擔 {exp.items && exp.items.length > 0 ? `· 🧾 ${exp.items.length} 品項` : exp.customSplits ? '· 自定義' : ''}
                                         </div>
                                       </div>
                                     </div>
@@ -1095,6 +1421,34 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                                       </div>
                                     </div>
                                   </div>
+                                  {memberItems.length > 0 && (
+                                    <div className="bg-white/80 px-3 py-2 rounded-xl border border-slate-100 space-y-1">
+                                      {memberItems.map((it, itIdx) => {
+                                        const count = it.splitWithIds.length || 1;
+                                        const perShare = Math.round((it.amount / count) * 100) / 100;
+                                        return (
+                                          <div key={it.id || itIdx} className="flex items-center justify-between gap-2 text-[11px]">
+                                            <div className="min-w-0 flex-1 truncate text-slate-600 font-bold">
+                                              {it.name}
+                                              <span className="ml-1 text-[9px] font-medium text-slate-400">
+                                                {count === 1 ? '(獨享)' : `(÷${count})`}
+                                              </span>
+                                            </div>
+                                            <span className="text-slate-700 font-bold tabular-nums shrink-0">
+                                              {formatCurrencyAmount(exp.currency || 'TWD', perShare)}
+                                            </span>
+                                          </div>
+                                        );
+                                      })}
+                                      {typeof exp.adjustmentAmount === 'number' && exp.adjustmentAmount !== 0 && (
+                                        <div className={`text-[10px] font-bold pt-1 border-t border-dashed border-slate-200/80 ${
+                                          exp.adjustmentAmount < 0 ? 'text-emerald-600' : 'text-amber-600'
+                                        }`}>
+                                          含依比例攤提 {exp.adjustmentLabel || (exp.adjustmentAmount < 0 ? '折扣／退稅' : '服務費／稅金')}（{exp.adjustmentAmount < 0 ? '−' : '+'}{formatCurrencyAmount(exp.currency || 'TWD', Math.abs(exp.adjustmentAmount))}）
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
                                   {exp.notes && (
                                     <div className="bg-white/50 px-3 py-2 rounded-xl border border-slate-100/50">
                                       <p className="text-[10px] text-slate-400 italic font-medium leading-relaxed">{exp.notes}</p>
@@ -1119,17 +1473,17 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                 <div className="flex justify-between items-center mb-6"><h2 className="text-lg font-bold text-slate-800">{editingId ? '編輯款項' : '新增支出'}</h2><button onClick={() => setIsModalOpen(false)} className="text-slate-300 text-xl">✕</button></div>
                 <div className="space-y-4">
                     {(() => {
-                      const parsedVal = parseFloat(amountInput);
-                      const hasValidAmount = !isNaN(parsedVal) && parsedVal > 0;
+                      const effectiveAmount = splitMode === 'items' ? itemsSummary.finalTotal : parseFloat(amountInput);
+                      const hasValidAmount = !isNaN(effectiveAmount) && effectiveAmount > 0;
                       const inputRate = rates[inputCurrency] || DEFAULT_RATES[inputCurrency] || 1;
                       const localRate = rates[defaultCurrency] || DEFAULT_RATES[defaultCurrency] || 1;
                       const isOtherCurrency = CURRENCIES.includes(inputCurrency) && inputCurrency !== defaultCurrency && inputCurrency !== 'TWD';
                       let convertedPreview: string | null = null;
                       if (hasValidAmount) {
                         if (inputCurrency !== 'TWD') {
-                          convertedPreview = `≈ NT$${Math.round(parsedVal * inputRate).toLocaleString()}`;
+                          convertedPreview = `≈ NT$${Math.round(effectiveAmount * inputRate).toLocaleString()}`;
                         } else if (defaultCurrency !== 'TWD' && localRate > 0) {
-                          const estLocal = Math.round((parsedVal / localRate) * 100) / 100;
+                          const estLocal = Math.round((effectiveAmount / localRate) * 100) / 100;
                           convertedPreview = `≈ ${formatCurrencyAmount(defaultCurrency, estLocal)}`;
                         }
                       }
@@ -1139,20 +1493,49 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                         <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-2">
                           <div className="flex gap-2.5 items-center">
                             <div className="flex-1 min-w-0">
-                              <label className="text-[9px] font-bold text-slate-300 uppercase tracking-widest mb-1 block px-0.5">金額</label>
-                              <div className="flex items-baseline gap-1.5">
-                                <span className="text-sm font-black text-slate-400 shrink-0">
-                                  {CURRENCY_META[inputCurrency]?.symbol || inputCurrency}
-                                </span>
-                                <input
-                                  type="number"
-                                  inputMode="decimal"
-                                  value={amountInput}
-                                  onChange={(e) => setAmountInput(e.target.value)}
-                                  className="w-full min-w-0 text-2xl font-bold text-slate-800 bg-transparent outline-none tabular-nums"
-                                  placeholder="0"
-                                />
-                              </div>
+                              <label className="text-[9px] font-bold text-slate-300 uppercase tracking-widest mb-1 block px-0.5">
+                                {splitMode === 'items' ? '多品項自動加總' : '金額'}
+                              </label>
+                              {splitMode === 'items' ? (
+                                <div className="space-y-0.5">
+                                  <div className="flex items-baseline gap-1.5">
+                                    <span className="text-sm font-black text-slate-400 shrink-0">
+                                      {CURRENCY_META[inputCurrency]?.symbol || inputCurrency}
+                                    </span>
+                                    <span className="text-2xl font-bold text-slate-800 tabular-nums truncate">
+                                      {itemsSummary.finalTotal.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                                    </span>
+                                  </div>
+                                  {itemsSummary.itemsSubtotal > 0 && itemsSummary.signedAdjustment !== 0 ? (
+                                    <div className="text-[10px] font-bold text-slate-400 tabular-nums truncate">
+                                      小計 {formatCurrencyAmount(inputCurrency, itemsSummary.itemsSubtotal)}{' '}
+                                      <span className={itemsSummary.signedAdjustment < 0 ? 'text-emerald-600' : 'text-amber-600'}>
+                                        {itemsSummary.signedAdjustment < 0 ? '−' : '+'} {formatCurrencyAmount(inputCurrency, Math.abs(itemsSummary.signedAdjustment))}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <div className="text-[10px] font-bold text-slate-400">
+                                      {itemsSummary.validItemCount > 0
+                                        ? `已加總 ${itemsSummary.validItemCount} 項品項`
+                                        : '請於下方輸入品項金額'}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <div className="flex items-baseline gap-1.5">
+                                  <span className="text-sm font-black text-slate-400 shrink-0">
+                                    {CURRENCY_META[inputCurrency]?.symbol || inputCurrency}
+                                  </span>
+                                  <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    value={amountInput}
+                                    onChange={(e) => setAmountInput(e.target.value)}
+                                    className="w-full min-w-0 text-2xl font-bold text-slate-800 bg-transparent outline-none tabular-nums"
+                                    placeholder="0"
+                                  />
+                                </div>
+                              )}
                             </div>
 
                             <div className="shrink-0 flex flex-col items-end gap-1.5">
@@ -1307,55 +1690,351 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                         {members.length > 0 && !members.find(m => m.id === payer) && setPayer(members[0].id)}
                     </div>
 
-                    <div>
-                        <div className="flex justify-between items-center mb-2 px-1">
-                            <label className="text-[8px] font-black text-slate-300 uppercase tracking-widest">分帳人與金額</label>
-                            <button type="button" onClick={() => { setIsCustomSplit(!isCustomSplit); setManuallyEditedIds(new Set()); }} className={`text-[9px] font-black px-2 py-0.5 rounded-full border transition-all ${isCustomSplit ? 'bg-amber-400 text-white border-amber-500' : 'text-slate-400 border-slate-200'}`}>
-                                {isCustomSplit ? '自定義金額' : '平均分帳'}
-                            </button>
+                    <div className="space-y-3">
+                        <div className="flex justify-between items-center px-1">
+                            <label className="text-[8px] font-black text-slate-300 uppercase tracking-widest">分帳方式</label>
                         </div>
-                        <div className="grid grid-cols-1 gap-2">
-                            {members.map(m => {
-                                const isSel = selectedSplits.includes(m.id);
-                                return (
-                                    <div key={m.id} className={`flex items-center gap-3 p-2 rounded-xl border transition-all ${isSel ? 'bg-white border-sky-100 shadow-sm' : 'bg-slate-50/50 border-transparent opacity-40 grayscale'}`}>
-                                        <button onClick={() => {
-                                            if (isSel) { if (selectedSplits.length > 1) setSelectedSplits(selectedSplits.filter(s => s !== m.id)); } 
-                                            else setSelectedSplits([...selectedSplits, m.id]);
-                                        }} className="flex items-center gap-2 flex-1 min-w-0">
-                                            <div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center p-0.5 relative ${isSel ? 'border-sky-400 shadow-active' : 'border-white shadow-xs'}`}>
-                                                <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} className="w-full h-full rounded-full object-cover" alt={m.name} />
-                                                {isSel && <div className="absolute inset-0 bg-sky-400/20 flex items-center justify-center rounded-full"><Check size={14} className="text-white drop-shadow-md" strokeWidth={4} /></div>}
-                                            </div>
-                                            <span className={`text-xs font-bold truncate ${isSel ? 'text-sky-500' : 'text-slate-500'}`}>{m.name}</span>
-                                        </button>
-                                        
-                                        {isSel && isCustomSplit && (
-                                            <div className="flex items-center gap-1.5 shrink-0 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
-                                                <span className="text-[9px] font-black text-slate-300">{inputCurrency}</span>
-                                                <input 
-                                                    type="number" 
-                                                    value={customSplits[m.id] || ''} 
-                                                    onChange={(e) => handleCustomSplitEdit(m.id, e.target.value)}
-                                                    className="w-20 text-right text-xs font-black text-slate-700 bg-transparent outline-none" 
-                                                    placeholder="0"
-                                                />
-                                            </div>
-                                        )}
-                                        {isSel && !isCustomSplit && (
-                                            <div className="text-[10px] font-black text-slate-300 px-3 italic shrink-0">
-                                                ~ {inputCurrency} {amountInput ? (parseFloat(amountInput) / selectedSplits.length).toFixed(0) : 0}
-                                            </div>
-                                        )}
+
+                        {/* 3-way Split Mode Segmented Control */}
+                        <div className="grid grid-cols-3 bg-slate-100 p-1 rounded-xl gap-1">
+                          {([
+                            { id: 'equal', label: '均分' },
+                            { id: 'custom', label: '自訂' },
+                            { id: 'items', label: '🧾 多品項' },
+                          ] as const).map((opt) => {
+                            const active = splitMode === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => handleSwitchSplitMode(opt.id)}
+                                className={`py-2 rounded-lg text-xs font-bold transition-all active:scale-95 ${
+                                  active ? 'shadow-xs' : 'text-slate-500 hover:text-slate-700'
+                                }`}
+                                style={
+                                  active
+                                    ? { backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }
+                                    : undefined
+                                }
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {splitMode === 'items' ? (
+                          <div className="space-y-2.5">
+                            {draftItems.map((item, idx) => {
+                              const myId = getCurrentMemberId();
+                              const isOnlyMe = item.splitWithIds.length === 1 && item.splitWithIds[0] === myId;
+                              return (
+                                <div key={item.id} className="bg-slate-50 rounded-2xl p-3 border border-slate-100 space-y-2.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={item.name}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setDraftItems(prev => prev.map(it => it.id === item.id ? { ...it, name: val } : it));
+                                      }}
+                                      placeholder={idx === 0 ? '品項（例：理膚防曬）' : `品項 ${idx + 1}`}
+                                      className="flex-1 min-w-0 bg-white px-2.5 py-2 rounded-xl text-xs font-bold text-slate-700 border border-slate-200/70 outline-none focus:border-sky-300"
+                                    />
+                                    <div className="w-28 shrink-0 flex items-center gap-1 bg-white px-2.5 py-2 rounded-xl border border-slate-200/70 focus-within:border-sky-300">
+                                      <span className="text-[10px] font-black text-slate-400 shrink-0">
+                                        {CURRENCY_META[inputCurrency]?.symbol || inputCurrency}
+                                      </span>
+                                      <input
+                                        type="number"
+                                        inputMode="decimal"
+                                        value={item.amount}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setDraftItems(prev => prev.map(it => it.id === item.id ? { ...it, amount: val } : it));
+                                        }}
+                                        placeholder="0"
+                                        className="w-full min-w-0 text-right text-xs font-black text-slate-800 bg-transparent outline-none tabular-nums"
+                                      />
                                     </div>
-                                );
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (draftItems.length > 1) {
+                                          setDraftItems(prev => prev.filter(it => it.id !== item.id));
+                                        } else {
+                                          setDraftItems([makeBlankDraftItem()]);
+                                        }
+                                      }}
+                                      aria-label="刪除品項"
+                                      className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-slate-300 hover:text-rose-500 hover:bg-rose-50 transition-colors"
+                                    >
+                                      <X size={14} />
+                                    </button>
+                                  </div>
+
+                                  {/* Per-item companion pills + All / Only Me quick button */}
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {members.map(m => {
+                                      const selected = item.splitWithIds.includes(m.id);
+                                      return (
+                                        <button
+                                          key={m.id}
+                                          type="button"
+                                          onClick={() => {
+                                            setDraftItems(prev =>
+                                              prev.map(it => {
+                                                if (it.id !== item.id) return it;
+                                                const has = it.splitWithIds.includes(m.id);
+                                                return {
+                                                  ...it,
+                                                  splitWithIds: has
+                                                    ? it.splitWithIds.filter(id => id !== m.id)
+                                                    : [...it.splitWithIds, m.id],
+                                                };
+                                              })
+                                            );
+                                          }}
+                                          className={`inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full text-[10px] font-bold border transition-all active:scale-95 ${
+                                            selected
+                                              ? 'shadow-2xs'
+                                              : 'bg-white text-slate-400 border-slate-200/70 opacity-60'
+                                          }`}
+                                          style={
+                                            selected
+                                              ? {
+                                                  backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)',
+                                                  borderColor: 'var(--brand-color)',
+                                                  color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-color)',
+                                                }
+                                              : undefined
+                                          }
+                                        >
+                                          <img
+                                            src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`}
+                                            alt={m.name}
+                                            className="w-4 h-4 rounded-full object-cover shrink-0"
+                                          />
+                                          <span className="max-w-[56px] truncate">{m.name}</span>
+                                        </button>
+                                      );
+                                    })}
+                                    {myId && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setDraftItems(prev =>
+                                            prev.map(it => {
+                                              if (it.id !== item.id) return it;
+                                              return {
+                                                ...it,
+                                                splitWithIds: isOnlyMe ? members.map(m => m.id) : [myId],
+                                              };
+                                            })
+                                          );
+                                        }}
+                                        className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-white border border-slate-200/90 text-slate-500 hover:text-slate-700 active:scale-95 transition-all"
+                                      >
+                                        {isOnlyMe ? '全選' : '只選我'}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
                             })}
-                        </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setDraftItems(prev => [...prev, makeBlankDraftItem()])}
+                              className="w-full py-2.5 rounded-xl border border-dashed border-slate-300 text-slate-500 hover:text-slate-700 hover:border-slate-400 text-xs font-bold flex items-center justify-center gap-1 active:scale-[0.99] transition-all"
+                            >
+                              <Plus size={14} /> 新增品項
+                            </button>
+
+                            {/* Whole-receipt Discount / Tax Refund / Service Fee */}
+                            <div className="bg-slate-50 rounded-2xl p-3 border border-slate-100 space-y-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold text-slate-400 shrink-0">整單調整</span>
+                                <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200/80 gap-0.5">
+                                  {([
+                                    { id: 'none', label: '無' },
+                                    { id: 'discount', label: '➖ 折扣／退稅' },
+                                    { id: 'fee', label: '➕ 服務費／稅金' },
+                                  ] as const).map(opt => {
+                                    const active = adjustmentType === opt.id;
+                                    return (
+                                      <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => {
+                                          setAdjustmentType(opt.id);
+                                          setAdjustmentPercent(null);
+                                          if (opt.id === 'none') {
+                                            setAdjustmentAmountStr('');
+                                            setAdjustmentLabel('');
+                                          }
+                                        }}
+                                        className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all whitespace-nowrap ${
+                                          active
+                                            ? opt.id === 'discount'
+                                              ? 'bg-emerald-500 text-white shadow-2xs'
+                                              : opt.id === 'fee'
+                                              ? 'bg-amber-500 text-white shadow-2xs'
+                                              : 'bg-slate-700 text-white shadow-2xs'
+                                            : 'text-slate-400 hover:text-slate-600'
+                                        }`}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {adjustmentType !== 'none' && (
+                                <div className="space-y-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={adjustmentLabel}
+                                      onChange={(e) => setAdjustmentLabel(e.target.value)}
+                                      placeholder={adjustmentType === 'discount' ? '退稅 / 折扣（選填）' : '10% 服務費 / 稅金（選填）'}
+                                      className="flex-1 min-w-0 bg-white px-2.5 py-2 rounded-xl text-xs font-bold text-slate-700 border border-slate-200/70 outline-none focus:border-sky-300"
+                                    />
+                                    <div className="w-28 shrink-0 flex items-center gap-1 bg-white px-2.5 py-2 rounded-xl border border-slate-200/70 focus-within:border-sky-300">
+                                      <span className={`text-[10px] font-black shrink-0 ${adjustmentType === 'discount' ? 'text-emerald-500' : 'text-amber-500'}`}>
+                                        {adjustmentType === 'discount' ? '−' : '+'}{CURRENCY_META[inputCurrency]?.symbol || inputCurrency}
+                                      </span>
+                                      <input
+                                        type="number"
+                                        inputMode="decimal"
+                                        value={
+                                          adjustmentPercent !== null
+                                            ? (itemsSummary.rawAdjMagnitude > 0 ? itemsSummary.rawAdjMagnitude.toString() : '')
+                                            : adjustmentAmountStr
+                                        }
+                                        onChange={(e) => {
+                                          setAdjustmentPercent(null);
+                                          setAdjustmentAmountStr(e.target.value);
+                                        }}
+                                        placeholder="0"
+                                        className="w-full min-w-0 text-right text-xs font-black text-slate-800 bg-transparent outline-none tabular-nums"
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-[10px] font-bold text-slate-400">快速比例：</span>
+                                    {(adjustmentType === 'fee'
+                                      ? [
+                                          { pct: 10, label: '+10%', tag: '10% 服務費' },
+                                          { pct: 5, label: '+5%', tag: '5% 稅金' },
+                                          { pct: 8, label: '+8%', tag: '8% 消費稅' },
+                                        ]
+                                      : [
+                                          { pct: 10, label: '-10%', tag: '10% 退稅' },
+                                          { pct: 8, label: '-8%', tag: '8% 退稅' },
+                                          { pct: 5, label: '-5%', tag: '5% 折扣' },
+                                        ]
+                                    ).map(preset => {
+                                      const isSelectedPct = adjustmentPercent === preset.pct;
+                                      return (
+                                        <button
+                                          key={preset.pct}
+                                          type="button"
+                                          onClick={() => {
+                                            setAdjustmentPercent(preset.pct);
+                                            const adjFactor = ZERO_DECIMAL_CURRENCIES.has(inputCurrency) ? 1 : 100;
+                                            const calc = Math.round(itemsSummary.itemsSubtotal * (preset.pct / 100) * adjFactor) / adjFactor;
+                                            setAdjustmentAmountStr(calc > 0 ? calc.toString() : '');
+                                            setAdjustmentLabel(preset.tag);
+                                          }}
+                                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all active:scale-95 ${
+                                            isSelectedPct
+                                              ? adjustmentType === 'fee'
+                                                ? 'bg-amber-100 text-amber-700 border-amber-300'
+                                                : 'bg-emerald-100 text-emerald-700 border-emerald-300'
+                                              : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'
+                                          }`}
+                                        >
+                                          {preset.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 gap-2">
+                              {members.map(m => {
+                                  const isSel = selectedSplits.includes(m.id);
+                                  return (
+                                      <div key={m.id} className={`flex items-center gap-3 p-2 rounded-xl border transition-all ${isSel ? 'bg-white border-sky-100 shadow-sm' : 'bg-slate-50/50 border-transparent opacity-40 grayscale'}`}>
+                                          <button type="button" onClick={() => {
+                                              if (isSel) { if (selectedSplits.length > 1) setSelectedSplits(selectedSplits.filter(s => s !== m.id)); } 
+                                              else setSelectedSplits([...selectedSplits, m.id]);
+                                          }} className="flex items-center gap-2 flex-1 min-w-0">
+                                              <div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center p-0.5 relative ${isSel ? 'border-sky-400 shadow-active' : 'border-white shadow-xs'}`}>
+                                                  <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} className="w-full h-full rounded-full object-cover" alt={m.name} />
+                                                  {isSel && <div className="absolute inset-0 bg-sky-400/20 flex items-center justify-center rounded-full"><Check size={14} className="text-white drop-shadow-md" strokeWidth={4} /></div>}
+                                              </div>
+                                              <span className={`text-xs font-bold truncate ${isSel ? 'text-sky-500' : 'text-slate-500'}`}>{m.name}</span>
+                                          </button>
+                                          
+                                          {isSel && splitMode === 'custom' && (
+                                              <div className="flex items-center gap-1.5 shrink-0 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
+                                                  <span className="text-[9px] font-black text-slate-300">{inputCurrency}</span>
+                                                  <input 
+                                                      type="number" 
+                                                      value={customSplits[m.id] || ''} 
+                                                      onChange={(e) => handleCustomSplitEdit(m.id, e.target.value)}
+                                                      className="w-20 text-right text-xs font-black text-slate-700 bg-transparent outline-none" 
+                                                      placeholder="0"
+                                                  />
+                                              </div>
+                                          )}
+                                          {isSel && splitMode === 'equal' && (
+                                              <div className="text-[10px] font-black text-slate-300 px-3 italic shrink-0">
+                                                  ~ {inputCurrency} {amountInput ? (parseFloat(amountInput) / selectedSplits.length).toFixed(0) : 0}
+                                              </div>
+                                          )}
+                                      </div>
+                                  );
+                              })}
+                          </div>
+                        )}
                     </div>
                 </div>
+
+                {/* Live Per-Member Preview for Multi-Item Mode */}
+                {splitMode === 'items' && itemsSummary.activeSplitIds.length > 0 && (
+                  <div className="mt-5 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                    <div className="text-[10px] font-bold text-slate-400 mb-1">各人應付預覽</div>
+                    <div className="text-[11px] font-bold text-slate-700 leading-relaxed tabular-nums">
+                      {itemsSummary.activeSplitIds
+                        .map(uid => {
+                          const m = members.find(mem => mem.id === uid);
+                          const amt = itemsSummary.finalCustomSplits[uid] || 0;
+                          const rateToUse = rates[inputCurrency] || DEFAULT_RATES[inputCurrency] || 1;
+                          const twdPart = inputCurrency !== 'TWD'
+                            ? ` (≈NT$${Math.round(amt * rateToUse).toLocaleString()})`
+                            : '';
+                          return `${m?.name || '旅伴'} ${formatCurrencyAmount(inputCurrency, amt)}${twdPart}`;
+                        })
+                        .join(' · ')}
+                    </div>
+                  </div>
+                )}
+
+                {formError && (
+                  <div className="mt-4 px-3 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold">
+                    {formError}
+                  </div>
+                )}
                 
-                <div className="flex gap-3 mt-8">
-                    {editingId && <button onClick={() => handleDeleteExpense()} className={`p-4 font-bold active:scale-90 transition-all ${theme === 'handdrawn' ? 'text-stone-300' : 'bg-rose-50 text-rose-500 rounded-2xl'}`}><Trash2 size={20} /></button>}
+                <div className="flex gap-3 mt-6">
+                    {editingId && <button type="button" onClick={() => handleDeleteExpense()} className={`p-4 font-bold active:scale-90 transition-all ${theme === 'handdrawn' ? 'text-stone-300' : 'bg-rose-50 text-rose-500 rounded-2xl'}`}><Trash2 size={20} /></button>}
                     <button 
                       type="button"
                       onClick={handleSave} 
