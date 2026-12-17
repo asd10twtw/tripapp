@@ -43,14 +43,14 @@ const getThemeNavVisuals = (theme?: string): ThemeNavVisuals => {
         activePillStyle: {
           backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
         },
-        activeColor: 'var(--brand-color)',
+        activeColor: 'var(--brand-ink)',
         inactiveColor: '#A8A29E',
         actionCircleStyle: {
           backgroundColor: 'var(--brand-color)',
           borderColor: 'rgba(75, 63, 53, 0.18)',
         },
-        actionIconColor: '#FFFFFF',
-        actionLabelColor: 'var(--brand-color)',
+        actionIconColor: 'var(--brand-text)',
+        actionLabelColor: 'var(--brand-ink)',
       };
 
     case 'notebook':
@@ -139,14 +139,14 @@ const getThemeNavVisuals = (theme?: string): ThemeNavVisuals => {
           backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
           boxShadow: '0 0 12px rgba(29, 95, 214, 0.14)',
         },
-        activeColor: 'var(--brand-color)',
+        activeColor: 'var(--brand-ink)',
         inactiveColor: '#94A3B8',
         actionCircleStyle: {
           backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)',
           borderColor: 'rgba(59, 130, 246, 0.28)',
         },
-        actionIconColor: 'var(--brand-color)',
-        actionLabelColor: 'var(--brand-color)',
+        actionIconColor: 'var(--brand-ink)',
+        actionLabelColor: 'var(--brand-ink)',
       };
 
     case 'y2k':
@@ -163,14 +163,14 @@ const getThemeNavVisuals = (theme?: string): ThemeNavVisuals => {
           border: '1px solid rgba(129, 140, 248, 0.35)',
           boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
         },
-        activeColor: 'var(--brand-color)',
+        activeColor: 'var(--brand-ink)',
         inactiveColor: '#64748B',
         actionCircleStyle: {
           background: 'linear-gradient(135deg, rgba(191, 219, 254, 0.75), rgba(221, 214, 254, 0.75))',
           borderColor: '#94A3B8',
         },
-        actionIconColor: 'var(--brand-color)',
-        actionLabelColor: 'var(--brand-color)',
+        actionIconColor: 'var(--brand-ink)',
+        actionLabelColor: 'var(--brand-ink)',
       };
 
     case 'pop':
@@ -214,15 +214,15 @@ const getThemeNavVisuals = (theme?: string): ThemeNavVisuals => {
           backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)',
           border: '1px solid rgba(var(--brand-color-rgb), 0.28)',
         },
-        activeColor: 'var(--brand-color)',
+        activeColor: 'var(--brand-ink)',
         inactiveColor: '#78716C',
         labelExtraClass: 'font-mono',
         actionCircleStyle: {
           backgroundColor: 'rgba(var(--brand-color-rgb), 0.15)',
           borderColor: 'rgba(var(--brand-color-rgb), 0.35)',
         },
-        actionIconColor: 'var(--brand-color)',
-        actionLabelColor: 'var(--brand-color)',
+        actionIconColor: 'var(--brand-ink)',
+        actionLabelColor: 'var(--brand-ink)',
       };
 
     case 'minimalist':
@@ -238,14 +238,14 @@ const getThemeNavVisuals = (theme?: string): ThemeNavVisuals => {
         activePillStyle: {
           backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
         },
-        activeColor: 'var(--brand-color)',
+        activeColor: 'var(--brand-ink)',
         inactiveColor: '#94A3B8',
         actionCircleStyle: {
           backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)',
           borderColor: 'rgba(var(--brand-color-rgb), 0.26)',
         },
-        actionIconColor: 'var(--brand-color)',
-        actionLabelColor: 'var(--brand-color)',
+        actionIconColor: 'var(--brand-ink)',
+        actionLabelColor: 'var(--brand-ink)',
       };
   }
 };

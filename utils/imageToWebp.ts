@@ -2,6 +2,7 @@ export interface CompressImageOptions {
   maxWidth?: number;
   maxHeight?: number;
   quality?: number;
+  maxBytes?: number;
 }
 
 export interface PixelCropArea {
@@ -10,6 +11,8 @@ export interface PixelCropArea {
   width: number;
   height: number;
 }
+
+const DEFAULT_MAX_DATA_URL_BYTES = 700 * 1024; // Keep safely under Firestore 1MB document limit
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -21,11 +24,31 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 function encodeCanvasToWebP(canvas: HTMLCanvasElement, quality: number): string {
-  const webpDataUrl = canvas.toDataURL('image/webp', quality);
+  const clampedQuality = Math.max(0.1, Math.min(1, quality));
+  const webpDataUrl = canvas.toDataURL('image/webp', clampedQuality);
   if (webpDataUrl.startsWith('data:image/webp')) {
     return webpDataUrl;
   }
-  return canvas.toDataURL('image/jpeg', quality);
+  const jpegDataUrl = canvas.toDataURL('image/jpeg', clampedQuality);
+  return jpegDataUrl.startsWith('data:image/') ? jpegDataUrl : '';
+}
+
+function drawScaledCanvas(
+  source: CanvasImageSource,
+  width: number,
+  height: number
+): HTMLCanvasElement | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width));
+  canvas.height = Math.max(1, Math.round(height));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return null;
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas;
 }
 
 /**
@@ -64,7 +87,8 @@ export async function cropImageToCanvas(
 
 /**
  * Scales a File, HTMLCanvasElement, or image data URL proportionally within
- * maxWidth/maxHeight and encodes it as WebP (falling back to JPEG if unsupported).
+ * maxWidth/maxHeight, encodes it as WebP (falling back to JPEG if unsupported),
+ * and iteratively lowers quality/dimensions if needed to stay under maxBytes.
  */
 export async function compressImageToWebP(
   fileOrCanvas: File | HTMLCanvasElement | string,
@@ -72,7 +96,8 @@ export async function compressImageToWebP(
 ): Promise<string> {
   const maxWidth = options?.maxWidth ?? 1200;
   const maxHeight = options?.maxHeight ?? maxWidth;
-  const quality = options?.quality ?? 0.8;
+  const initialQuality = options?.quality ?? 0.8;
+  const maxBytes = options?.maxBytes ?? DEFAULT_MAX_DATA_URL_BYTES;
 
   let source: CanvasImageSource;
   let srcWidth: number;
@@ -102,30 +127,54 @@ export async function compressImageToWebP(
     }
 
     const scale = Math.min(1, maxWidth / srcWidth, maxHeight / srcHeight);
-    const targetWidth = Math.max(1, Math.round(srcWidth * scale));
-    const targetHeight = Math.max(1, Math.round(srcHeight * scale));
+    let currentWidth = Math.max(1, Math.round(srcWidth * scale));
+    let currentHeight = Math.max(1, Math.round(srcHeight * scale));
 
-    if (
+    let workingCanvas: HTMLCanvasElement | null =
       fileOrCanvas instanceof HTMLCanvasElement &&
-      targetWidth === srcWidth &&
-      targetHeight === srcHeight
-    ) {
-      return encodeCanvasToWebP(fileOrCanvas, quality);
-    }
+      currentWidth === srcWidth &&
+      currentHeight === srcHeight
+        ? fileOrCanvas
+        : drawScaledCanvas(source, currentWidth, currentHeight);
 
-    const canvas = document.createElement('canvas');
-    canvas.width = targetWidth;
-    canvas.height = targetHeight;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
+    if (!workingCanvas) {
       return '';
     }
 
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(source, 0, 0, targetWidth, targetHeight);
+    let currentQuality = initialQuality;
+    let encoded = encodeCanvasToWebP(workingCanvas, currentQuality);
+    if (!encoded) {
+      return '';
+    }
 
-    return encodeCanvasToWebP(canvas, quality);
+    // Iteratively lower quality, then scale down dimensions if still above maxBytes
+    const qualitySteps = [0.7, 0.58, 0.46, 0.35];
+    for (const q of qualitySteps) {
+      if (encoded.length <= maxBytes) break;
+      if (q < currentQuality) {
+        currentQuality = q;
+        const candidate = encodeCanvasToWebP(workingCanvas, currentQuality);
+        if (candidate) encoded = candidate;
+      }
+    }
+
+    let resizeAttempts = 0;
+    while (encoded.length > maxBytes && resizeAttempts < 4 && (currentWidth > 240 || currentHeight > 240)) {
+      resizeAttempts += 1;
+      currentWidth = Math.max(160, Math.round(currentWidth * 0.78));
+      currentHeight = Math.max(160, Math.round(currentHeight * 0.78));
+      const resizedCanvas = drawScaledCanvas(workingCanvas, currentWidth, currentHeight);
+      if (!resizedCanvas) break;
+      workingCanvas = resizedCanvas;
+
+      for (const q of [0.65, 0.5, 0.38, 0.28]) {
+        const candidate = encodeCanvasToWebP(workingCanvas, q);
+        if (candidate) encoded = candidate;
+        if (encoded.length <= maxBytes) break;
+      }
+    }
+
+    return encoded.startsWith('data:image/') ? encoded : '';
   } finally {
     if (objectUrlToRevoke) {
       URL.revokeObjectURL(objectUrlToRevoke);

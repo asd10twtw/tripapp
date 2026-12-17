@@ -150,6 +150,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
 
   const handleBgUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file || !isOwnProfile) return;
 
     // Basic size check (e.g., 2MB)
@@ -182,6 +183,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({ memberId
         maxHeight: 1200,
         quality: 0.8,
       });
+      if (!finalImage) return;
       
       const userRef = doc(db, 'users', memberId);
       await updateDoc(userRef, { profileBg: finalImage });

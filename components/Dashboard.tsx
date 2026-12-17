@@ -17,159 +17,36 @@ interface DashboardProps {
   onJoinTrip: (code: string) => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip, isCreateModalOpen, setIsCreateModalOpen, onJoinTrip }) => {
-  const [newTripName, setNewTripName] = useState('');
-  const [newTripCountry, setNewTripCountry] = useState('');
-  const [newTripCity, setNewTripCity] = useState('');
-  const [newTripCurrency, setNewTripCurrency] = useState('TWD');
-  const [isCurrencyManuallyLocked, setIsCurrencyManuallyLocked] = useState(false);
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [modalMode, setModalMode] = useState<'create' | 'join'>('create');
-  const [joinCode, setJoinCode] = useState('');
-
-  const updateSuggestedCurrency = (nextCountry: string, nextCity: string, nextName: string) => {
-    if (isCurrencyManuallyLocked) return;
-    const suggested = suggestCurrencyFromLocation(nextCountry, nextCity, nextName);
-    if (suggested) {
-      setNewTripCurrency(suggested);
+const formatHanddrawnText = (text: string, profileTheme?: string) => {
+  if (profileTheme !== 'handdrawn') return text;
+  return text.split(/(\s+)/).map((part, i) => {
+    if (/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]+$/.test(part)) {
+      return <span key={i} className="tracking-[0.06em]">{part}</span>;
     }
-  };
+    return part;
+  });
+};
 
-  const resetCreateForm = () => {
-    setNewTripName('');
-    setNewTripCountry('');
-    setNewTripCity('');
-    setNewTripCurrency('TWD');
-    setIsCurrencyManuallyLocked(false);
-    setStartDate('');
-    setEndDate('');
-  };
+interface TripCardProps {
+  trip: Trip;
+  index?: number;
+  theme?: string;
+  profileTheme?: string;
+  cardClass: string;
+  isCompact?: boolean;
+  onSelectTrip: (tripId: string) => void;
+}
 
-  const filteredTrips = trips.filter(t => 
-    t.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  const handleCreateTrip = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTripName || !startDate || !endDate) return;
-
-    try {
-      // Generate a short 6-character invite code
-      const characters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Avoid ambiguous chars
-      let inviteCode = '';
-      for (let i = 0; i < 6; i++) {
-        inviteCode += characters.charAt(Math.floor(Math.random() * characters.length));
-      }
-
-      const finalCurrency = isCurrencyManuallyLocked
-        ? newTripCurrency
-        : inferTripDefaultCurrency(newTripCountry, newTripCity, newTripName);
-
-      const tripData = {
-        name: newTripName,
-        country: newTripCountry.trim(),
-        city: newTripCity.trim(),
-        subtitle: "", // Default to empty as requested
-        startDate,
-        endDate,
-        coverImage: `https://picsum.photos/seed/${newTripName}/800/400`,
-        memberUids: [user.uid],
-        ownerUid: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        defaultCurrency: finalCurrency,
-        inviteCode
-      };
-      const tripRef = await addDoc(collection(db, 'trips'), tripData);
-      
-      // Also add the owner as the first member in the subcollection
-      await setDoc(doc(db, 'trips', tripRef.id, 'members', user.uid), {
-        id: user.uid,
-        name: user.displayName || '旅伴',
-        avatar: user.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.uid}`,
-        color: 'bg-sky-400'
-      });
-
-      setIsCreateModalOpen(false);
-      resetCreateForm();
-    } catch (err) {
-      console.error("Failed to create trip:", err);
-    }
-  };
-
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const plannedTrips = filteredTrips
-    .filter(t => t.endDate >= today)
-    .sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const completedTrips = filteredTrips.filter(t => t.endDate < today);
-  const nextTrip = plannedTrips.length > 0 ? plannedTrips[0] : null;
-
-  const daysUntilNextTrip = (() => {
-    if (!nextTrip?.startDate) return 0;
-    const parts = nextTrip.startDate.split('-').map(Number);
-    if (parts.length !== 3 || parts.some(Number.isNaN)) return 0;
-    const todayLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startLocal = new Date(parts[0], parts[1] - 1, parts[2]);
-    return Math.max(0, Math.round((startLocal.getTime() - todayLocal.getTime()) / (1000 * 60 * 60 * 24)));
-  })();
-
-  const getThemeStyles = () => {
-    switch (user.profileTheme) {
-      case 'handdrawn':
-        return {
-          container: 'bg-transparent',
-          font: 'font-handdrawn',
-          accent: 'var(--brand-color)',
-          card: 'bg-white border-[1.5px] border-[#4B3F35]/10 shadow-[4px_4px_0_0_rgba(75,63,53,0.03)]',
-        };
-      case 'notebook':
-        return {
-          container: 'bg-transparent',
-          font: 'font-notebook',
-          accent: 'text-[#8B7768]',
-          card: 'bg-white rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32]',
-        };
-      case 'hipster':
-        return {
-          container: 'bg-transparent',
-          font: 'font-hipster',
-          accent: 'text-stone-400',
-          card: 'bg-white border border-stone-100 shadow-sm',
-        };
-      case 'minimalist':
-        return {
-          container: 'bg-transparent',
-          font: 'font-sans',
-          accent: 'text-slate-400',
-          card: 'bg-white border border-slate-100 shadow-soft',
-        };
-      default:
-        return {
-          container: 'bg-transparent',
-          font: 'font-sans',
-          accent: 'text-slate-400',
-          card: 'bg-white border border-slate-100 shadow-soft',
-        };
-    }
-  };
-
-  const styles = getThemeStyles();
-
-  const formatHanddrawnText = (text: string) => {
-    if (user.profileTheme !== 'handdrawn') return text;
-    return text.split(/(\s+)/).map((part, i) => {
-      if (/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]+$/.test(part)) {
-        return <span key={i} className="tracking-[0.06em]">{part}</span>;
-      }
-      return part;
-    });
-  };
-
-  const TripCard: React.FC<{ trip: Trip, index: number, theme?: string, isCompact?: boolean }> = ({ trip, index, theme, isCompact }) => {
-    const currentTheme = theme || user.profileTheme;
+const TripCard: React.FC<TripCardProps> = ({
+  trip,
+  index = 0,
+  theme,
+  profileTheme,
+  cardClass,
+  isCompact,
+  onSelectTrip,
+}) => {
+  const currentTheme = theme || profileTheme;
     
     if (currentTheme === 'handdrawn') {
       const tapeColors = ['bg-amber-200/80', 'bg-rose-200/80', 'bg-sky-200/80', 'bg-emerald-200/80'];
@@ -681,7 +558,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: index * 0.1 }}
         onClick={() => onSelectTrip(trip.id)}
-        className={`${styles.card} rounded-[32px] overflow-hidden group cursor-pointer active:scale-[0.98] transition-all relative`}
+        className={`${cardClass} rounded-[32px] overflow-hidden group cursor-pointer active:scale-[0.98] transition-all relative`}
       >
         <div className="h-44 relative overflow-hidden">
           <TripCoverImage
@@ -693,7 +570,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
           <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
           <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between">
             <div className="flex-1 min-w-0">
-              <h3 className="text-base font-black text-white leading-tight mb-1">{formatHanddrawnText(trip.name)}</h3>
+              <h3 className="text-base font-black text-white leading-tight mb-1">{formatHanddrawnText(trip.name, currentTheme)}</h3>
               <div className="flex items-center gap-3 text-white/80 text-[9px] font-bold">
                 <span className="flex items-center gap-1"><Calendar size={10} /> {trip.startDate.replace(/-/g, '.')}</span>
                 {trip.city && <span className="flex items-center gap-1"><MapPin size={10} /> {trip.city}</span>}
@@ -703,7 +580,162 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
         </div>
       </motion.div>
     );
+};
+
+export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip, isCreateModalOpen, setIsCreateModalOpen, onJoinTrip }) => {
+  const [newTripName, setNewTripName] = useState('');
+  const [newTripCountry, setNewTripCountry] = useState('');
+  const [newTripCity, setNewTripCity] = useState('');
+  const [newTripCurrency, setNewTripCurrency] = useState('TWD');
+  const [isCurrencyManuallyLocked, setIsCurrencyManuallyLocked] = useState(false);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [modalMode, setModalMode] = useState<'create' | 'join'>('create');
+  const [joinCode, setJoinCode] = useState('');
+
+  const updateSuggestedCurrency = (nextCountry: string, nextCity: string, nextName: string) => {
+    if (isCurrencyManuallyLocked) return;
+    const suggested = suggestCurrencyFromLocation(nextCountry, nextCity, nextName);
+    if (suggested) {
+      setNewTripCurrency(suggested);
+    }
   };
+
+  const resetCreateForm = () => {
+    setNewTripName('');
+    setNewTripCountry('');
+    setNewTripCity('');
+    setNewTripCurrency('TWD');
+    setIsCurrencyManuallyLocked(false);
+    setStartDate('');
+    setEndDate('');
+    setCreateError(null);
+  };
+
+  const trimmedSearch = searchQuery.trim();
+  const filteredTrips = trips.filter(t => 
+    t.name.toLowerCase().includes(trimmedSearch.toLowerCase())
+  );
+
+  const handleCreateTrip = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTripName.trim() || !startDate || !endDate) {
+      setCreateError('請填寫旅程名稱、開始日期與結束日期');
+      return;
+    }
+    if (endDate < startDate) {
+      setCreateError('結束日期不能早於開始日期喔！');
+      return;
+    }
+    setCreateError(null);
+
+    try {
+      // Generate a short 6-character invite code
+      const characters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Avoid ambiguous chars
+      let inviteCode = '';
+      for (let i = 0; i < 6; i++) {
+        inviteCode += characters.charAt(Math.floor(Math.random() * characters.length));
+      }
+
+      const finalCurrency = isCurrencyManuallyLocked
+        ? newTripCurrency
+        : inferTripDefaultCurrency(newTripCountry, newTripCity, newTripName);
+
+      const tripData = {
+        name: newTripName.trim(),
+        country: newTripCountry.trim(),
+        city: newTripCity.trim(),
+        subtitle: "",
+        startDate,
+        endDate,
+        coverImage: `https://picsum.photos/seed/${encodeURIComponent(newTripName.trim())}/800/400`,
+        memberUids: [user.uid],
+        ownerUid: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        defaultCurrency: finalCurrency,
+        inviteCode
+      };
+      const tripRef = await addDoc(collection(db, 'trips'), tripData);
+      
+      // Also add the owner as the first member in the subcollection
+      await setDoc(doc(db, 'trips', tripRef.id, 'members', user.uid), {
+        id: user.uid,
+        name: user.displayName || '旅伴',
+        avatar: user.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.uid}`,
+        color: 'bg-sky-400'
+      });
+
+      setIsCreateModalOpen(false);
+      resetCreateForm();
+    } catch (err) {
+      console.error("Failed to create trip:", err);
+      setCreateError('建立旅程失敗，請稍後再試');
+    }
+  };
+
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const plannedTrips = filteredTrips
+    .filter(t => t.endDate >= today)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const completedTrips = filteredTrips.filter(t => t.endDate < today);
+  const nextTrip = plannedTrips.length > 0 ? plannedTrips[0] : null;
+
+  const daysUntilNextTrip = (() => {
+    if (!nextTrip?.startDate) return 0;
+    const parts = nextTrip.startDate.split('-').map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return 0;
+    const todayLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startLocal = new Date(parts[0], parts[1] - 1, parts[2]);
+    return Math.max(0, Math.round((startLocal.getTime() - todayLocal.getTime()) / (1000 * 60 * 60 * 24)));
+  })();
+
+  const getThemeStyles = () => {
+    switch (user.profileTheme) {
+      case 'handdrawn':
+        return {
+          container: 'bg-transparent',
+          font: 'font-handdrawn',
+          accent: 'var(--brand-ink)',
+          card: 'bg-white border-[1.5px] border-[#4B3F35]/10 shadow-[4px_4px_0_0_rgba(75,63,53,0.03)]',
+        };
+      case 'notebook':
+        return {
+          container: 'bg-transparent',
+          font: 'font-notebook',
+          accent: 'text-[#8B7768]',
+          card: 'bg-white rounded-2xl border-2 border-[#4A3B32] shadow-[3px_3px_0px_#4A3B32]',
+        };
+      case 'hipster':
+        return {
+          container: 'bg-transparent',
+          font: 'font-hipster',
+          accent: 'text-stone-400',
+          card: 'bg-white border border-stone-100 shadow-sm',
+        };
+      case 'midnight':
+      case 'pop':
+        return {
+          container: 'bg-transparent',
+          font: '',
+          accent: 'text-slate-400',
+          card: 'bg-white border border-slate-100 shadow-soft',
+        };
+      case 'minimalist':
+      default:
+        return {
+          container: 'bg-transparent',
+          font: 'font-sans',
+          accent: 'text-slate-400',
+          card: 'bg-white border border-slate-100 shadow-soft',
+        };
+    }
+  };
+
+  const styles = getThemeStyles();
 
   return (
     <div className={`flex-1 min-h-0 overflow-y-auto no-scrollbar ${styles.container} ${styles.font} relative`}>
@@ -718,16 +750,18 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
           }`}>
             嗨，{user.displayName.split(' ')[0]} 👋
           </h1>
-          <p className={`text-xs font-bold ${
-            user.profileTheme === 'handdrawn' ? 'text-stone-400 font-handdrawn' : 
-            user.profileTheme === 'notebook' ? 'text-[#8B7768] font-notebook' :
-            user.profileTheme === 'hipster' ? 'text-stone-400 font-hipster' :
-            'text-slate-400'
-          }`}>
-            下一趟旅程還有 <span className={`text-lg ${
-              user.profileTheme === 'handdrawn' || user.profileTheme === 'hipster' ? 'text-stone-700' : user.profileTheme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-800'
-            }`}>{daysUntilNextTrip}</span> 天 ✈️
-          </p>
+          {nextTrip && (
+            <p className={`text-xs font-bold ${
+              user.profileTheme === 'handdrawn' ? 'text-stone-400 font-handdrawn' : 
+              user.profileTheme === 'notebook' ? 'text-[#8B7768] font-notebook' :
+              user.profileTheme === 'hipster' ? 'text-stone-400 font-hipster' :
+              'text-slate-400'
+            }`}>
+              下一趟旅程還有 <span className={`text-lg ${
+                user.profileTheme === 'handdrawn' || user.profileTheme === 'hipster' ? 'text-stone-700' : user.profileTheme === 'notebook' ? 'text-[#4A3B32]' : 'text-slate-800'
+              }`}>{daysUntilNextTrip}</span> 天 ✈️
+            </p>
+          )}
         </div>
         <div className="relative">
           {user.profileTheme === 'handdrawn' && (
@@ -780,8 +814,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                   <div className="w-6 h-px bg-stone-200" />
                 </div>
                 <div className="grid grid-cols-1 gap-6">
-                  {plannedTrips.map(trip => (
-                    <TripCard key={trip.id} trip={trip} theme={user.profileTheme} />
+                  {plannedTrips.map((trip, index) => (
+                    <TripCard
+                      key={trip.id}
+                      trip={trip}
+                      index={index}
+                      theme={user.profileTheme}
+                      profileTheme={user.profileTheme}
+                      cardClass={styles.card}
+                      onSelectTrip={onSelectTrip}
+                    />
                   ))}
                 </div>
               </div>
@@ -794,10 +836,28 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                   <div className="w-6 h-px bg-stone-200" />
                 </div>
                 <div className="grid grid-cols-2 gap-5">
-                  {completedTrips.map(trip => (
-                    <TripCard key={trip.id} trip={trip} theme={user.profileTheme} isCompact />
+                  {completedTrips.map((trip, index) => (
+                    <TripCard
+                      key={trip.id}
+                      trip={trip}
+                      index={index + plannedTrips.length}
+                      theme={user.profileTheme}
+                      profileTheme={user.profileTheme}
+                      cardClass={styles.card}
+                      isCompact
+                      onSelectTrip={onSelectTrip}
+                    />
                   ))}
                 </div>
+              </div>
+            )}
+
+            {filteredTrips.length === 0 && (
+              <div className="py-20 text-center space-y-3">
+                <div className="text-3xl opacity-30">{trimmedSearch ? '🔍' : '🌿'}</div>
+                <p className="text-xs text-stone-400 font-hipster">
+                  {trimmedSearch ? `找不到符合「${trimmedSearch}」的旅程` : '還沒有旅程紀錄，點擊下方按鈕開始第一趟旅行吧！'}
+                </p>
               </div>
             )}
           </div>
@@ -838,7 +898,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                 </div>
                 <div className="space-y-4">
                   {plannedTrips.map((trip, index) => (
-                    <TripCard key={trip.id} trip={trip} index={index} />
+                    <TripCard
+                      key={trip.id}
+                      trip={trip}
+                      index={index}
+                      profileTheme={user.profileTheme}
+                      cardClass={styles.card}
+                      onSelectTrip={onSelectTrip}
+                    />
                   ))}
                 </div>
               </div>
@@ -852,7 +919,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                 </div>
                 <div className="space-y-4">
                   {completedTrips.map((trip, index) => (
-                    <TripCard key={trip.id} trip={trip} index={index + plannedTrips.length} />
+                    <TripCard
+                      key={trip.id}
+                      trip={trip}
+                      index={index + plannedTrips.length}
+                      profileTheme={user.profileTheme}
+                      cardClass={styles.card}
+                      onSelectTrip={onSelectTrip}
+                    />
                   ))}
                 </div>
               </div>
@@ -860,8 +934,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
 
             {filteredTrips.length === 0 && (
               <div className="py-20 text-center space-y-4">
-                <div className="text-4xl opacity-20">📔</div>
-                <p className="text-xs text-stone-400 font-handdrawn">還沒有旅程紀錄喔，點擊下方按鈕開始吧！</p>
+                <div className="text-4xl opacity-20">{trimmedSearch ? '🔍' : '📔'}</div>
+                <p className="text-xs text-stone-400 font-handdrawn">
+                  {trimmedSearch ? `找不到符合「${trimmedSearch}」的旅程喔` : '還沒有旅程紀錄喔，點擊下方按鈕開始吧！'}
+                </p>
               </div>
             )}
           </div>
@@ -909,7 +985,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                 </h2>
                 <div className="space-y-4">
                   {plannedTrips.map((trip, index) => (
-                    <TripCard key={trip.id} trip={trip} index={index} />
+                    <TripCard
+                      key={trip.id}
+                      trip={trip}
+                      index={index}
+                      profileTheme={user.profileTheme}
+                      cardClass={styles.card}
+                      onSelectTrip={onSelectTrip}
+                    />
                   ))}
                 </div>
               </div>
@@ -924,9 +1007,24 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                 </h2>
                 <div className="space-y-4">
                   {completedTrips.map((trip, index) => (
-                    <TripCard key={trip.id} trip={trip} index={index + plannedTrips.length} />
+                    <TripCard
+                      key={trip.id}
+                      trip={trip}
+                      index={index + plannedTrips.length}
+                      profileTheme={user.profileTheme}
+                      cardClass={styles.card}
+                      onSelectTrip={onSelectTrip}
+                    />
                   ))}
                 </div>
+              </div>
+            )}
+            {filteredTrips.length === 0 && (
+              <div className="py-20 text-center space-y-3">
+                <div className="text-4xl opacity-30">{trimmedSearch ? '🔍' : '✈️'}</div>
+                <p className={`text-xs font-bold ${user.profileTheme === 'notebook' ? 'text-[#8B7768]' : 'text-slate-400'}`}>
+                  {trimmedSearch ? `找不到符合「${trimmedSearch}」的旅程` : '還沒有旅程紀錄喔，點擊下方按鈕開始規劃吧！'}
+                </p>
               </div>
             )}
           </div>
@@ -1053,7 +1151,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                       <input 
                         type="date" 
                         value={startDate}
-                        onChange={(e) => setStartDate(e.target.value)}
+                        onChange={(e) => {
+                          setStartDate(e.target.value);
+                          setCreateError(null);
+                        }}
                         className={`w-full px-4 py-3 outline-none text-xs font-bold text-slate-700 transition-all ${user.profileTheme === 'handdrawn' ? 'bg-transparent border-b border-stone-200' : 'rounded-xl bg-slate-50 border-none'}`}
                         style={{ outline: 'none' }}
                         onFocus={(e) => { if (user.profileTheme !== 'handdrawn') e.target.style.boxShadow = '0 0 0 2px rgba(var(--brand-color-rgb), 0.1)'; }}
@@ -1065,7 +1166,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                       <input 
                         type="date" 
                         value={endDate}
-                        onChange={(e) => setEndDate(e.target.value)}
+                        min={startDate || undefined}
+                        onChange={(e) => {
+                          setEndDate(e.target.value);
+                          setCreateError(null);
+                        }}
                         className={`w-full px-4 py-3 outline-none text-xs font-bold text-slate-700 transition-all ${user.profileTheme === 'handdrawn' ? 'bg-transparent border-b border-stone-200' : 'rounded-xl bg-slate-50 border-none'}`}
                         style={{ outline: 'none' }}
                         onFocus={(e) => { if (user.profileTheme !== 'handdrawn') e.target.style.boxShadow = '0 0 0 2px rgba(var(--brand-color-rgb), 0.1)'; }}
@@ -1073,6 +1178,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                       />
                     </div>
                   </div>
+
+                  {createError && (
+                    <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold">
+                      {createError}
+                    </div>
+                  )}
 
                   <div className="pt-3 flex gap-3">
                     <button 
@@ -1125,9 +1236,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, trips, onSelectTrip,
                         }
                       }}
                       disabled={!joinCode.trim()}
-                      className="flex-[2] py-3.5 rounded-2xl text-white text-xs font-black shadow-lg active:scale-95 transition-all disabled:opacity-50 disabled:active:scale-100"
+                      className="flex-[2] py-3.5 rounded-2xl text-xs font-black shadow-lg active:scale-95 transition-all disabled:opacity-50 disabled:active:scale-100"
                       style={{ 
-                        backgroundColor: joinCode.trim() ? 'var(--brand-color)' : undefined, 
+                        backgroundColor: joinCode.trim() ? 'var(--brand-color)' : '#CBD5E1',
+                        color: joinCode.trim() ? 'var(--brand-text)' : '#FFFFFF',
                         boxShadow: joinCode.trim() ? '0 10px 15px -3px rgba(var(--brand-color-rgb), 0.2)' : undefined 
                       }}
                     >

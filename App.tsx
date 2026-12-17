@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { MainTab, Trip, UserProfile, Member } from './types';
 import { subscribeToAuth, db } from './services/firebase';
-import { collection, query, where, orderBy, onSnapshot, getDocs, limit, addDoc, deleteDoc, arrayUnion, updateDoc, doc, getDoc, setDoc, documentId, startAt, endAt, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, orderBy, onSnapshot, getDocs, limit, deleteDoc, arrayUnion, updateDoc, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { Login } from './components/Login';
 import { Dashboard } from './components/Dashboard';
 import { TripView } from './components/TripView';
@@ -12,6 +12,7 @@ import { ThemedBottomNav } from './components/ThemedBottomNav';
 import { User } from 'firebase/auth';
 import { Home, Map as MapIcon, PlusCircle, User as UserIcon, MapPin, Plus, Compass, Calendar, Users, AlertCircle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { applyThemeCssVariables } from './utils/themeVars';
 
 const App: React.FC = () => {
   const navigate = useNavigate();
@@ -32,13 +33,14 @@ const App: React.FC = () => {
   const joinNoticeTimerRef = useRef<number | null>(null);
   const [isFirstLoad, setIsFirstLoad] = useState(() => !sessionStorage.getItem('app_initialized'));
 
+  const isPlaceholderMemberId = (id: string) => /^m\d+$/.test(id) || id.startsWith('temp');
+
   const clearTripIdFromUrl = () => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.has('tripId')) {
-      url.searchParams.delete('tripId');
-      const nextSearch = url.searchParams.toString();
-      const nextUrl = `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`;
-      window.history.replaceState({}, '', nextUrl);
+    const params = new URLSearchParams(location.search);
+    if (params.has('tripId')) {
+      params.delete('tripId');
+      const nextSearch = params.toString();
+      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
     }
   };
 
@@ -73,12 +75,12 @@ const App: React.FC = () => {
 
   // Handle URL parameters for sharing
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(location.search);
     const tripId = params.get('tripId');
     if (tripId) {
       setJoiningTripId(tripId);
     }
-  }, []);
+  }, [location.search]);
 
   // Set session storage once loaded
   useEffect(() => {
@@ -103,12 +105,11 @@ const App: React.FC = () => {
           setShowJoinModal(true);
         }
       } else {
-        clearTripIdFromUrl();
         setShowJoinModal(false);
         setJoiningTripId(null);
         setPendingTrip(null);
         setPendingMembers([]);
-        navigate(`/trip/${existingTrip.id}`);
+        navigate(`/trip/${existingTrip.id}`, { replace: true });
       }
     }
   }, [joiningTripId, user, trips, loading, isSubmittingJoin, showJoinModal, navigate]);
@@ -120,7 +121,9 @@ const App: React.FC = () => {
     if (params.get('quick') !== 'expense') return;
 
     if (trips.length === 0) {
-      window.history.replaceState({}, '', location.pathname);
+      params.delete('quick');
+      const nextSearch = params.toString();
+      navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
       return;
     }
 
@@ -185,14 +188,14 @@ const App: React.FC = () => {
       const searchCode = joiningTripId.trim();
 
       try {
-        // 1. Try fetching by exact Document ID first
+        // 1. Exact Document ID match
         let tripSnap = await getDoc(doc(db, 'trips', searchCode));
         let finalTripId: string | null = null;
 
         if (tripSnap.exists()) {
           finalTripId = searchCode;
         } else {
-          // 2. Query exact inviteCode
+          // 2. Exact inviteCode match (raw first, then uppercase)
           const qRaw = query(collection(db, 'trips'), where('inviteCode', '==', searchCode), limit(1));
           const snapRaw = await getDocs(qRaw);
 
@@ -200,22 +203,9 @@ const App: React.FC = () => {
             finalTripId = snapRaw.docs[0].id;
             tripSnap = snapRaw.docs[0];
           } else {
-            // 3. Try prefix search on Document ID
-            const qPrefix = query(
-              collection(db, 'trips'),
-              orderBy(documentId()),
-              startAt(searchCode),
-              endAt(searchCode + '\uf8ff'),
-              limit(1)
-            );
-            const snapPrefix = await getDocs(qPrefix);
-
-            if (!snapPrefix.empty) {
-              finalTripId = snapPrefix.docs[0].id;
-              tripSnap = snapPrefix.docs[0];
-            } else {
-              // 4. Try uppercase inviteCode
-              const qUpper = query(collection(db, 'trips'), where('inviteCode', '==', searchCode.toUpperCase()), limit(1));
+            const upperCode = searchCode.toUpperCase();
+            if (upperCode !== searchCode) {
+              const qUpper = query(collection(db, 'trips'), where('inviteCode', '==', upperCode), limit(1));
               const snapUpper = await getDocs(qUpper);
 
               if (!snapUpper.empty) {
@@ -231,14 +221,13 @@ const App: React.FC = () => {
         if (tripSnap && tripSnap.exists() && finalTripId) {
           const tripData = { id: finalTripId, ...tripSnap.data() } as Trip;
 
-          // If user is already in this trip (e.g. resolved via inviteCode/prefix), enter directly
+          // If user is already in this trip, enter directly
           if (tripData.memberUids?.includes(user.uid) || tripData.ownerUid === user.uid) {
-            clearTripIdFromUrl();
             setShowJoinModal(false);
             setJoiningTripId(null);
             setPendingTrip(null);
             setPendingMembers([]);
-            navigate(`/trip/${finalTripId}`);
+            navigate(`/trip/${finalTripId}`, { replace: true });
             return;
           }
 
@@ -287,9 +276,7 @@ const App: React.FC = () => {
     };
   }, [showJoinModal, joiningTripId, user?.uid, navigate]);
 
-  const placeholderMembers = pendingMembers.filter(
-    m => m.id.startsWith('temp') || m.id.startsWith('m')
-  );
+  const placeholderMembers = pendingMembers.filter(m => isPlaceholderMemberId(m.id));
 
   const handleJoinTripAs = async (memberId?: string) => {
     if (!pendingTrip || !user || isSubmittingJoin) return;
@@ -303,25 +290,34 @@ const App: React.FC = () => {
 
       // 2. Handle member record
       if (memberId && memberId !== 'new') {
-        const isPlaceholder = memberId.startsWith('m') || memberId.startsWith('temp');
-        if (!isPlaceholder) {
+        if (!isPlaceholderMemberId(memberId)) {
           console.error("Security: Attempted to claim a non-placeholder member ID");
           showJoinNotice("此身份已被其他真實使用者使用，無法認領。");
           return;
         }
 
-        // Link existing record to this UID
+        // Link existing placeholder record to this UID while accumulating legacyIds
         const memberRef = doc(db, 'trips', pendingTrip.id, 'members', memberId);
-        const memberSnap = await getDoc(memberRef);
+        const selfRef = doc(db, 'trips', pendingTrip.id, 'members', user.uid);
+        const [memberSnap, selfSnap] = await Promise.all([getDoc(memberRef), getDoc(selfRef)]);
         if (memberSnap.exists()) {
           const data = memberSnap.data();
-          // Create new doc with user UID and delete old one if ID changed
-          await setDoc(doc(db, 'trips', pendingTrip.id, 'members', user.uid), {
+          const existingSelfData = selfSnap.exists() ? selfSnap.data() : null;
+          const mergedLegacyIds = Array.from(
+            new Set([
+              ...(Array.isArray(existingSelfData?.legacyIds) ? existingSelfData.legacyIds : []),
+              ...(Array.isArray(data.legacyIds) ? data.legacyIds : []),
+              memberId,
+            ])
+          );
+
+          await setDoc(selfRef, {
             ...data,
             id: user.uid,
             name: user.displayName || data.name,
             avatar: user.photoURL || data.avatar,
-            legacyIds: [memberId] // Save for data rescue if needed
+            legacyIds: mergedLegacyIds,
+            updatedAt: serverTimestamp(),
           });
           if (memberId !== user.uid) {
             await deleteDoc(memberRef);
@@ -336,32 +332,51 @@ const App: React.FC = () => {
               const snap = await getDocs(colRef);
               
               for (const d of snap.docs) {
-                const data = d.data();
+                const docData = d.data();
                 let updated = false;
-                const newData = { ...data };
+                const newData: any = { ...docData };
 
                 if (colName === 'expenses') {
-                  if (data.payerId === memberId) { newData.payerId = user.uid; updated = true; }
-                  if (data.splitWithIds?.includes(memberId)) {
-                    newData.splitWithIds = data.splitWithIds.map((id: string) => id === memberId ? user.uid : id);
+                  if (docData.payerId === memberId) { newData.payerId = user.uid; updated = true; }
+                  if (docData.splitWithIds?.includes(memberId)) {
+                    newData.splitWithIds = Array.from(new Set(docData.splitWithIds.map((id: string) => id === memberId ? user.uid : id)));
                     updated = true;
                   }
-                  if (data.customSplits && data.customSplits[memberId] !== undefined) {
-                    newData.customSplits[user.uid] = data.customSplits[memberId];
-                    delete newData.customSplits[memberId];
+                  if (docData.customSplits && docData.customSplits[memberId] !== undefined) {
+                    const nextSplits = { ...docData.customSplits };
+                    nextSplits[user.uid] = (Number(nextSplits[user.uid]) || 0) + (Number(nextSplits[memberId]) || 0);
+                    delete nextSplits[memberId];
+                    newData.customSplits = nextSplits;
                     updated = true;
+                  }
+                  if (Array.isArray(docData.items)) {
+                    let itemsChanged = false;
+                    const nextItems = docData.items.map((item: any) => {
+                      if (Array.isArray(item.splitWithIds) && item.splitWithIds.includes(memberId)) {
+                        itemsChanged = true;
+                        return {
+                          ...item,
+                          splitWithIds: Array.from(new Set(item.splitWithIds.map((id: string) => id === memberId ? user.uid : id))),
+                        };
+                      }
+                      return item;
+                    });
+                    if (itemsChanged) {
+                      newData.items = nextItems;
+                      updated = true;
+                    }
                   }
                 } else if (colName === 'todos') {
-                  if (data.ownerId === memberId) { newData.ownerId = user.uid; updated = true; }
+                  if (docData.ownerId === memberId) { newData.ownerId = user.uid; updated = true; }
                 } else if (colName === 'journal') {
-                  if (data.authorId === memberId) { newData.authorId = user.uid; updated = true; }
+                  if (docData.authorId === memberId) { newData.authorId = user.uid; updated = true; }
                 } else if (colName === 'pretrip_tasks') {
-                  if (data.completedBy?.includes(memberId)) {
-                    newData.completedBy = data.completedBy.map((id: string) => id === memberId ? user.uid : id);
+                  if (docData.completedBy?.includes(memberId)) {
+                    newData.completedBy = Array.from(new Set(docData.completedBy.map((id: string) => id === memberId ? user.uid : id)));
                     updated = true;
                   }
-                  if (data.assignedTo?.includes(memberId)) {
-                    newData.assignedTo = data.assignedTo.map((id: string) => id === memberId ? user.uid : id);
+                  if (docData.assignedTo?.includes(memberId)) {
+                    newData.assignedTo = Array.from(new Set(docData.assignedTo.map((id: string) => id === memberId ? user.uid : id)));
                     updated = true;
                   }
                 }
@@ -381,18 +396,18 @@ const App: React.FC = () => {
           id: user.uid,
           name: user.displayName,
           avatar: user.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.uid}`,
-          color: 'bg-sky-400'
+          color: 'bg-sky-400',
+          updatedAt: serverTimestamp(),
         });
       }
 
       const targetTripId = pendingTrip.id;
-      clearTripIdFromUrl();
       setShowJoinModal(false);
       setJoiningTripId(null);
       setPendingTrip(null);
       setPendingMembers([]);
       setJoinStep('confirm');
-      navigate(`/trip/${targetTripId}`);
+      navigate(`/trip/${targetTripId}`, { replace: true });
     } catch (err) {
       console.error("Join error:", err);
       showJoinNotice("加入失敗，請稍後再試。");
@@ -453,92 +468,9 @@ const App: React.FC = () => {
 
     if (user?.themeColor) {
       document.documentElement.style.setProperty('--brand-color', user.themeColor);
-      // Calculate if text should be white or black based on theme color brightness
-      const hex = user.themeColor.replace('#', '');
-      const r = parseInt(hex.substring(0, 2), 16);
-      const g = parseInt(hex.substring(2, 4), 16);
-      const b = parseInt(hex.substring(4, 6), 16);
-      document.documentElement.style.setProperty('--brand-color-rgb', `${r}, ${g}, ${b}`);
-
-      // Only minimalist & hipster read --bg-color; dedicated themes own their CSS background
-      const bgColor =
-        themeMode === 'hipster'
-          ? `rgba(${r}, ${g}, ${b}, 0.05)`
-          : themeMode === 'midnight'
-          ? '#F7F4EB'
-          : themeMode === 'y2k'
-          ? '#ECEFF9'
-          : themeMode === 'pop'
-          ? '#FFFCF6'
-          : themeMode === 'film'
-          ? '#EAE5DC'
-          : themeMode === 'sapphire'
-          ? '#DCE8FF'
-          : themeMode === 'handdrawn'
-          ? '#FCFBF7'
-          : themeMode === 'notebook'
-          ? '#FAF7EE'
-          : '#F7F7F5';
-      document.documentElement.style.setProperty('--bg-color', bgColor);
-
-      const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-      const textColor =
-        themeMode === 'notebook'
-          ? '#4A3B32'
-          : themeMode === 'pop'
-          ? '#3E3A39'
-          : themeMode === 'midnight'
-          ? brightness > 155
-            ? '#4E3B2B'
-            : '#FFFFFF'
-          : brightness > 155
-          ? '#1E293B'
-          : '#FFFFFF';
-      document.documentElement.style.setProperty('--brand-text', textColor);
+      applyThemeCssVariables(user.themeColor, themeMode);
     } else {
-      document.documentElement.style.setProperty(
-        '--brand-color',
-        themeMode === 'notebook'
-          ? '#8EC5E8'
-          : themeMode === 'pop'
-          ? '#F6D27A'
-          : themeMode === 'midnight'
-          ? '#6BA858'
-          : '#3D74B6'
-      );
-      document.documentElement.style.setProperty(
-        '--brand-color-rgb',
-        themeMode === 'notebook'
-          ? '142, 197, 232'
-          : themeMode === 'pop'
-          ? '246, 210, 122'
-          : themeMode === 'midnight'
-          ? '107, 168, 88'
-          : '61, 116, 182'
-      );
-      const fallbackBg =
-        themeMode === 'hipster'
-          ? 'rgba(61, 116, 182, 0.05)'
-          : themeMode === 'midnight'
-          ? '#F7F4EB'
-          : themeMode === 'y2k'
-          ? '#ECEFF9'
-          : themeMode === 'pop'
-          ? '#FFFCF6'
-          : themeMode === 'film'
-          ? '#EAE5DC'
-          : themeMode === 'sapphire'
-          ? '#DCE8FF'
-          : themeMode === 'handdrawn'
-          ? '#FCFBF7'
-          : themeMode === 'notebook'
-          ? '#FAF7EE'
-          : '#F7F7F5';
-      document.documentElement.style.setProperty('--bg-color', fallbackBg);
-      document.documentElement.style.setProperty(
-        '--brand-text',
-        themeMode === 'notebook' ? '#4A3B32' : themeMode === 'pop' ? '#3E3A39' : '#FFFFFF'
-      );
+      applyThemeCssVariables(undefined, themeMode);
     }
 
     // Apply global theme class (deprecated themes are automatically mapped/cleaned)
@@ -630,74 +562,6 @@ const App: React.FC = () => {
           }
         );
 
-        // Migration logic (run once)
-        const migrate = async () => {
-          try {
-            const collections = ['events', 'expenses', 'todos', 'journal'];
-            let hasData = false;
-            for (const col of collections) {
-              const snap = await getDocs(query(collection(db, col), limit(1)));
-              if (!snap.empty) {
-                hasData = true;
-                break;
-              }
-            }
-
-            if (hasData) {
-              const tripName = 'SEOUL GO';
-              // Check if already migrated to avoid duplicates
-              const existingTripQuery = query(
-                collection(db, 'trips'),
-                where('ownerUid', '==', firebaseUser.uid),
-                where('name', '==', tripName),
-                limit(1)
-              );
-              const existingTripSnap = await getDocs(existingTripQuery);
-              
-              if (!existingTripSnap.empty) {
-                console.log("Migration already completed, skipping.");
-                // Still delete the legacy data if it somehow exists to be safe
-                for (const col of collections) {
-                  const snap = await getDocs(collection(db, col));
-                  for (const oldDoc of snap.docs) {
-                    await deleteDoc(doc(db, col, oldDoc.id));
-                  }
-                }
-                return;
-              }
-
-              const tripData = {
-                name: tripName,
-                startDate: '2026-01-30',
-                endDate: '2026-02-05',
-                coverImage: 'https://images.unsplash.com/photo-1517154421773-0529f29ea451?q=80&w=800&auto=format&fit=crop',
-                memberUids: [firebaseUser.uid],
-                ownerUid: firebaseUser.uid,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp()
-              };
-              const tripRef = await addDoc(collection(db, 'trips'), tripData);
-              const tripId = tripRef.id;
-
-              for (const col of collections) {
-                const snap = await getDocs(collection(db, col));
-                for (const oldDoc of snap.docs) {
-                  const data = oldDoc.data();
-                  await addDoc(collection(db, 'trips', tripId, col), {
-                    ...data,
-                    createdAt: data.createdAt || serverTimestamp(),
-                    updatedAt: serverTimestamp()
-                  });
-                  await deleteDoc(doc(db, col, oldDoc.id));
-                }
-              }
-            }
-          } catch (mErr) {
-            console.error("Migration error:", mErr);
-          }
-        };
-        migrate();
-
       } catch (err) {
         console.error("Data setup error:", err);
         setLoading(false);
@@ -711,25 +575,6 @@ const App: React.FC = () => {
       if (unsubscribeProfile) unsubscribeProfile();
     };
   }, [firebaseUser]);
-
-  // 3. Cleanup duplicate imported trips
-  useEffect(() => {
-    if (trips.length > 1) {
-      const importedTrips = trips.filter(t => t.name === 'SEOUL GO' || t.name === '匯入的旅程 (SEOUL GO)');
-      if (importedTrips.length > 1) {
-        // Keep the first one (most recent due to orderBy), delete others
-        const toDelete = importedTrips.slice(1);
-        toDelete.forEach(async (t) => {
-          try {
-            await deleteDoc(doc(db, 'trips', t.id));
-            console.log("Deleted duplicate trip:", t.id);
-          } catch (err) {
-            console.error("Failed to delete duplicate:", err);
-          }
-        });
-      }
-    }
-  }, [trips]);
 
   const getThemeBg = () => {
     return 'bg-transparent';
@@ -757,7 +602,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className={`h-screen w-full max-w-md mx-auto flex flex-col relative overflow-hidden transition-colors duration-500 ${getThemeBg()} ${user.profileTheme === 'handdrawn' ? 'font-handdrawn' : user.profileTheme === 'notebook' ? 'font-notebook' : user.profileTheme === 'hipster' ? 'font-hipster' : 'font-sans'}`}>
+    <div className={`h-screen w-full max-w-md mx-auto flex flex-col relative overflow-hidden transition-colors duration-500 ${getThemeBg()} ${user.profileTheme === 'handdrawn' ? 'font-handdrawn' : user.profileTheme === 'notebook' ? 'font-notebook' : user.profileTheme === 'hipster' ? 'font-hipster' : user.profileTheme === 'midnight' || user.profileTheme === 'pop' ? '' : 'font-sans'}`}>
       <BackgroundDoodles user={user} />
       
       <div className="flex-1 min-h-0 overflow-hidden relative flex flex-col">

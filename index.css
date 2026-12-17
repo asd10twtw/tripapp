@@ -28,7 +28,9 @@
 
 :root {
   --brand-color: #3D74B6;
+  --brand-color-rgb: 61, 116, 182;
   --brand-text: #FFFFFF;
+  --brand-ink: #3D74B6;
   --bg-color: #F7F7F5;
 }
 
@@ -258,7 +260,7 @@ body.theme-midnight {
   border-color: #EAE5D9 !important;
 }
 
-.theme-midnight input,
+.theme-midnight input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
 .theme-midnight textarea,
 .theme-midnight select {
   background-color: #F3EFE4;
@@ -266,12 +268,12 @@ body.theme-midnight {
   border-color: #E4DEC8;
 }
 
-.theme-midnight input::placeholder,
+.theme-midnight input:not([type="range"]):not([type="checkbox"]):not([type="radio"])::placeholder,
 .theme-midnight textarea::placeholder {
   color: #A89787;
 }
 
-.theme-midnight input:focus,
+.theme-midnight input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):focus,
 .theme-midnight textarea:focus,
 .theme-midnight select:focus {
   border-color: var(--brand-color) !important;
@@ -327,8 +329,7 @@ body.theme-sapphire {
 .theme-sapphire .bg-white\/95,
 .theme-sapphire .bg-white\/90,
 .theme-sapphire .bg-white\/80 {
-  background-color: rgba(255, 255, 255, 0.78) !important;
-  backdrop-filter: blur(10px);
+  background-color: rgba(255, 255, 255, 0.9) !important;
 }
 
 .theme-sapphire .bg-white.rounded-xl,
@@ -336,7 +337,10 @@ body.theme-sapphire {
 .theme-sapphire .bg-white.rounded-3xl,
 .theme-sapphire .bg-white.rounded-\[24px\],
 .theme-sapphire .bg-white.rounded-\[32px\],
-.theme-sapphire .bg-white.rounded-\[40px\] {
+.theme-sapphire .bg-white.rounded-\[40px\],
+.theme-sapphire .bg-white\/80.rounded-\[32px\] {
+  background-color: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(10px);
   border: 1.5px solid rgba(37, 99, 235, 0.2) !important;
   box-shadow: 0 8px 26px -6px rgba(29, 95, 214, 0.18), 0 2px 6px rgba(37, 99, 235, 0.08) !important;
 }
@@ -370,6 +374,7 @@ body.theme-y2k {
 .theme-y2k .bg-white.rounded-\[24px\],
 .theme-y2k .bg-white.rounded-\[32px\],
 .theme-y2k .bg-white.rounded-\[40px\],
+.theme-y2k .bg-white\/80.rounded-\[32px\],
 .theme-y2k .y2k-window-card {
   border-radius: 8px !important;
   border: 1.5px solid #94A3B8 !important;
@@ -419,7 +424,8 @@ body.theme-pop {
 .theme-pop .bg-white.rounded-3xl,
 .theme-pop .bg-white.rounded-\[24px\],
 .theme-pop .bg-white.rounded-\[32px\],
-.theme-pop .bg-white.rounded-\[40px\] {
+.theme-pop .bg-white.rounded-\[40px\],
+.theme-pop .bg-white\/80.rounded-\[32px\] {
   border-radius: 22px !important;
   border: 2.5px solid #3E3A39 !important;
   box-shadow: none !important;
@@ -502,6 +508,7 @@ body.theme-film {
 .theme-film .bg-white.rounded-\[24px\],
 .theme-film .bg-white.rounded-\[32px\],
 .theme-film .bg-white.rounded-\[40px\],
+.theme-film .bg-white\/80.rounded-\[32px\],
 .theme-film .film-print-card {
   border-radius: 10px !important;
   border: 1px solid #D5CEC2 !important;

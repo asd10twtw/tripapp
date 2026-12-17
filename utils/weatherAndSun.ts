@@ -85,8 +85,11 @@ export const inferUtcOffsetHours = (
           timeZone: ianaTimezone,
           timeZoneName: 'shortOffset',
         }).formatToParts(noonUtc);
-        const tzPart = parts.find((p) => p.type === 'timeZoneName')?.value || '';
-        const match = tzPart.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/i);
+        const tzPart = (parts.find((p) => p.type === 'timeZoneName')?.value || '').trim();
+        if (/^(GMT|UTC)$/i.test(tzPart)) {
+          return 0;
+        }
+        const match = tzPart.match(/(?:GMT|UTC)([+-])(\d{1,2})(?::(\d{2}))?/i);
         if (match) {
           const sign = match[1] === '-' ? -1 : 1;
           const hours = parseInt(match[2], 10);
@@ -125,7 +128,7 @@ export const inferUtcOffsetHours = (
 
     if (['雪梨', 'sydney', '墨爾本', 'melbourne', '布里斯本', 'brisbane'].some((k) => target.includes(k))) return 10;
     if (['紐西蘭', 'new zealand', '奧克蘭', 'auckland', '皇后鎮'].some((k) => target.includes(k))) return 12;
-    if (['英國', 'uk', '倫敦', 'london'].some((k) => target.includes(k))) return 0;
+    if (['英國', '倫敦', 'london'].some((k) => target.includes(k)) || /\buk\b/.test(target)) return 0;
     if (['法國', '巴黎', 'paris', '德國', '瑞士', '義大利', '羅馬', '米蘭', '西班牙', '荷蘭', '奧地利', '捷克'].some((k) => target.includes(k))) return 1;
   }
 

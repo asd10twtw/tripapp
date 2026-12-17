@@ -55,13 +55,13 @@ const MINUS_ONE_TZ_KEYWORDS = [
   '越南', 'vietnam', '胡志明', 'ho chi minh', '河內', 'hanoi', '峴港', 'da nang', '富國島', '芽莊'
 ];
 
-const getTimezoneOffsetHours = (country?: string, city?: string): number => {
+const getTimezoneOffsetHours = (country?: string, city?: string): number | null => {
   const target = `${country || ''} ${city || ''}`.trim().toLowerCase();
-  if (!target) return 0;
+  if (!target) return null;
   if (PLUS_ONE_TZ_KEYWORDS.some(k => target.includes(k))) return 1;
   if (SAME_TIME_TZ_KEYWORDS.some(k => target.includes(k))) return 0;
   if (MINUS_ONE_TZ_KEYWORDS.some(k => target.includes(k))) return -1;
-  return 0;
+  return null;
 };
 
 const getTimezoneDiffNotice = (country?: string, city?: string): string | null => {
@@ -93,9 +93,10 @@ const parseTimeToMinutes = (timeStr?: string): number | null => {
 const formatFlightDuration = (
   depTime?: string,
   arrTime?: string,
-  offsetHours = 0,
+  offsetHours: number | null = null,
   direction: 'outbound' | 'inbound' = 'outbound'
 ): string | null => {
+  if (offsetHours === null) return null;
   const depMins = parseTimeToMinutes(depTime);
   const arrMins = parseTimeToMinutes(arrTime);
   if (depMins === null || arrMins === null) return null;
@@ -559,7 +560,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
   }, [events]);
 
   useEffect(() => {
-    if (firstEventCoords || (!tripCity && !tripCountry)) return;
+    setGeocodedCoords(null);
+    setForecastMap(null);
+  }, [tripId, tripCity, tripCountry]);
+
+  useEffect(() => {
+    if (!tripCity && !tripCountry) return;
     let cancelled = false;
     geocodeTripLocation(tripCity, tripCountry).then((coords) => {
       if (!cancelled && coords) {
@@ -569,9 +575,17 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
     return () => {
       cancelled = true;
     };
-  }, [firstEventCoords, tripCity, tripCountry]);
+  }, [tripId, tripCity, tripCountry]);
 
-  const tripCoords = firstEventCoords || geocodedCoords;
+  const tripCoords = useMemo<GeoCoords | null>(() => {
+    if (firstEventCoords) {
+      return {
+        ...firstEventCoords,
+        timezone: firstEventCoords.timezone || geocodedCoords?.timezone,
+      };
+    }
+    return geocodedCoords;
+  }, [firstEventCoords, geocodedCoords]);
 
   useEffect(() => {
     if (
@@ -591,7 +605,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
     return () => {
       cancelled = true;
     };
-  }, [tripCoords, selectedDate]);
+  }, [tripId, tripCoords?.lat, tripCoords?.lng, selectedDate]);
 
   const dayWeatherSunInfo = useMemo(() => {
     if (selectedDate === 'PRE_TRIP' || selectedDate === 'ALL' || !tripCoords) {
@@ -970,11 +984,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
     try {
       const eventData = { 
         location: newLocation, 
-        category: newCategory, 
-        notes: newNotes,
-        time: newTime,
-        transport: newTransport.trim(),
-        coordinates: newCoordinates || null
+        category: newCategory || EventCategory.SIGHTSEEING, 
+        notes: newNotes ?? '',
+        time: newTime ?? '',
+        transport: (newTransport || '').trim(),
+        coordinates: newCoordinates ?? null
       };
 
       if (editingId) {
@@ -1072,7 +1086,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
   const openEditModal = (event: ScheduleEvent) => {
     setEditingId(event.id);
     setNewLocation(event.location);
-    setNewCategory(event.category);
+    setNewCategory(event.category || EventCategory.SIGHTSEEING);
     setNewNotes(event.notes || '');
     setNewTime(event.time || '');
     setNewTransport(event.transport || '');
@@ -1084,6 +1098,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
   const openAddModal = () => {
     setEditingId(null);
     setNewLocation('');
+    setNewCategory(EventCategory.SIGHTSEEING);
     setNewNotes('');
     setNewTime('');
     setNewTransport('');
@@ -1141,29 +1156,44 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
     });
   }, [events]);
 
-  const syncTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const syncTimersByDateRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  useEffect(() => {
+    return () => {
+      Object.keys(syncTimersByDateRef.current).forEach(dateKey => {
+        clearTimeout(syncTimersByDateRef.current[dateKey]);
+      });
+    };
+  }, []);
 
   const handleReorder = (newOrder: ScheduleEvent[]) => {
     if (isReadOnly) return;
-    
-    // 立即更新本地預覽狀態，讓拖曳手感流暢
-    const otherEvents = events.filter(e => e.date !== selectedDate);
-    const updatedSortedEvents = newOrder.map((e, index) => ({ ...e, sortOrder: index }));
-    setEvents([...otherEvents, ...updatedSortedEvents]);
 
-    // 使用防抖 (Debounce) 機制同步到資料庫
-    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
-    
-    syncTimerRef.current = setTimeout(async () => {
+    const targetDate = selectedDate;
+    const orderedSnapshot = newOrder.map((e, index) => ({ ...e, sortOrder: index }));
+
+    // 立即更新本地預覽狀態，讓拖曳手感流暢
+    setEvents(prev => {
+      const otherEvents = prev.filter(e => e.date !== targetDate);
+      return [...otherEvents, ...orderedSnapshot];
+    });
+
+    // 依日期建立獨立防抖計時器，快速切換日期不會取消前一日的寫入
+    if (syncTimersByDateRef.current[targetDate]) {
+      clearTimeout(syncTimersByDateRef.current[targetDate]);
+    }
+
+    syncTimersByDateRef.current[targetDate] = setTimeout(async () => {
+      delete syncTimersByDateRef.current[targetDate];
       try {
-        const promises = newOrder.map((item, index) => 
+        const promises = orderedSnapshot.map((item, index) =>
           updateDoc(doc(db, 'trips', tripId, 'events', item.id), { sortOrder: index })
         );
         await Promise.all(promises);
       } catch (err) {
         console.error("Reorder sync failed:", err);
       }
-    }, 500); // 停止移動後 500ms 才寫入資料庫
+    }, 500);
   };
 
   return (
@@ -1375,7 +1405,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                             const filteredMembers = hasCustomAssignees
                               ? members.filter(m => task.assignedTo!.includes(m.id))
                               : members;
-                            const visibleMembers = filteredMembers.length > 0 ? filteredMembers : members;
+                            const visibleMembers = hasCustomAssignees ? filteredMembers : members;
 
                             return (
                             <div key={task.id} className="bg-white rounded-xl border border-slate-100 p-3 shadow-xs">
@@ -1385,28 +1415,32 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                                       <Trash2 size={14} />
                                     </button>
                                 </div>
-                                <div className={`flex flex-wrap items-start w-full px-0.5 ${visibleMembers.length >= 4 ? 'justify-between gap-y-2' : 'justify-start gap-3'}`}>
-                                    {visibleMembers.map(member => {
-                                        const isDone = task.completedBy.includes(member.id);
-                                        return (
-                                            <button 
-                                                key={member.id}
-                                                onClick={() => !isReadOnly && toggleTaskCompletion(task.id, member.id, isDone)}
-                                                className={`flex flex-col items-center shrink-0 gap-1 w-12 ${isReadOnly ? 'cursor-default' : ''}`}
-                                            >
-                                                <div className="w-10 h-10 rounded-full border-2 overflow-hidden relative transition-all" style={{ borderColor: isDone ? 'var(--brand-color)' : undefined, boxShadow: isDone ? '0 0 0 2px rgba(var(--brand-color-rgb), 0.1)' : undefined }}>
-                                                    <img src={member.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${member.id}`} className="w-full h-full object-cover" alt={member.name} referrerPolicy="no-referrer" />
-                                                    {isDone && (
-                                                        <div className="absolute inset-0 flex items-center justify-center rounded-full" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.3)' }}>
-                                                            <Check size={14} className="text-white drop-shadow-md" strokeWidth={4} />
-                                                        </div>
-                                                    )}
-                                                </div>
-                                                <span className={`text-[8px] font-bold truncate w-full text-center ${isDone ? '' : 'text-slate-300'}`} style={{ color: isDone ? 'var(--brand-color)' : undefined }}>{member.name}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
+                                {visibleMembers.length === 0 ? (
+                                  <div className="text-[11px] font-bold text-slate-300 px-0.5 py-1">指定成員已離開旅程</div>
+                                ) : (
+                                  <div className={`flex flex-wrap items-start w-full px-0.5 ${visibleMembers.length >= 4 ? 'justify-between gap-y-2' : 'justify-start gap-3'}`}>
+                                      {visibleMembers.map(member => {
+                                          const isDone = (task.completedBy || []).includes(member.id);
+                                          return (
+                                              <button 
+                                                  key={member.id}
+                                                  onClick={() => !isReadOnly && toggleTaskCompletion(task.id, member.id, isDone)}
+                                                  className={`flex flex-col items-center shrink-0 gap-1 w-12 ${isReadOnly ? 'cursor-default' : ''}`}
+                                              >
+                                                  <div className="w-10 h-10 rounded-full border-2 overflow-hidden relative transition-all" style={{ borderColor: isDone ? 'var(--brand-color)' : undefined, boxShadow: isDone ? '0 0 0 2px rgba(var(--brand-color-rgb), 0.1)' : undefined }}>
+                                                      <img src={member.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${member.id}`} className="w-full h-full object-cover" alt={member.name} referrerPolicy="no-referrer" />
+                                                      {isDone && (
+                                                          <div className="absolute inset-0 flex items-center justify-center rounded-full" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.3)' }}>
+                                                              <Check size={14} className="text-white drop-shadow-md" strokeWidth={4} />
+                                                          </div>
+                                                      )}
+                                                  </div>
+                                                  <span className={`text-[8px] font-bold truncate w-full text-center ${isDone ? '' : 'text-slate-300'}`} style={{ color: isDone ? 'var(--brand-color)' : undefined }}>{member.name}</span>
+                                              </button>
+                                          );
+                                      })}
+                                  </div>
+                                )}
                             </div>
                             );
                         })}
@@ -1966,7 +2000,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                         : { backgroundColor: 'var(--brand-color)', borderColor: 'rgba(var(--brand-color-rgb), 0.3)', color: 'var(--brand-text)' }
                     }
                   >出發航班</div>
-                  <div className="text-[10px] font-black uppercase flex items-center gap-1.5" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-color)' }}>
+                  <div className="text-[10px] font-black uppercase flex items-center gap-1.5" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-ink)' }}>
                     {flightInfo.departure?.baggageWeight && (
                       <div className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black ${
                         theme === 'notebook'
@@ -1995,7 +2029,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                   </div>
                   <div className="flex-1 flex flex-col items-center px-3 relative">
                     <div className="animate-gentle-float mb-1 flex items-center justify-center">
-                      <Plane size={14} className="rotate-45" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-color)' }} />
+                      <Plane size={14} className="rotate-45" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-ink)' }} />
                     </div>
                     {theme === 'notebook' ? (
                       <div className="w-full border-t-2 border-dashed border-[#4A3B32]/40 flex items-center justify-between relative h-0">
@@ -2093,7 +2127,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                         : { backgroundColor: 'var(--brand-color)', borderColor: 'rgba(var(--brand-color-rgb), 0.3)', color: 'var(--brand-text)' }
                     }
                   >回程航班</div>
-                  <div className="text-[10px] font-black uppercase flex items-center gap-1.5" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-color)' }}>
+                  <div className="text-[10px] font-black uppercase flex items-center gap-1.5" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-ink)' }}>
                     {flightInfo.return?.baggageWeight && (
                       <div className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black ${
                         theme === 'notebook'
@@ -2122,7 +2156,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                   </div>
                   <div className="flex-1 flex flex-col items-center px-3 relative">
                     <div className="animate-gentle-float mb-1 flex items-center justify-center">
-                      <Plane size={14} className="rotate-45" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-color)' }} />
+                      <Plane size={14} className="rotate-45" style={{ color: theme === 'notebook' ? '#4A3B32' : theme === 'pop' ? '#3E3A39' : 'var(--brand-ink)' }} />
                     </div>
                     {theme === 'notebook' ? (
                       <div className="w-full border-t-2 border-dashed border-[#4A3B32]/40 flex items-center justify-between relative h-0">
@@ -2584,8 +2618,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
 
                 <button 
                   onClick={handleSaveFlightInfo}
-                  className="w-full py-4 bg-slate-900 text-white rounded-2xl font-black text-sm shadow-xl active:scale-95 transition-all mt-4"
-                  style={{ backgroundColor: 'var(--brand-color)' }}
+                  className="w-full py-4 rounded-2xl font-black text-sm shadow-xl active:scale-95 transition-all mt-4"
+                  style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
                 >
                   確認儲存
                 </button>
@@ -2616,7 +2650,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
                 initial={{ opacity: 0, scale: 0.94, y: 16 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.94, y: 16 }}
-                className="relative w-full max-w-md min-h-[70vh] rounded-[28px] p-6 sm:p-8 flex flex-col justify-between shadow-2xl"
+                className="relative w-full max-w-md min-h-[70vh] max-h-[90vh] overflow-y-auto rounded-[28px] p-6 sm:p-8 flex flex-col justify-between shadow-2xl"
                 style={{
                   backgroundColor: '#FFFFFF',
                   color: '#0F172A',
@@ -2711,11 +2745,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = React.memo(({ members, 
         }>
           <TripMapView 
             tripId={tripId}
+            tripCity={tripCity}
             events={events}
             selectedDate={selectedDate}
             startDate={startDate}
             onClose={() => setIsMapViewOpen(false)}
-            dates={dates.filter(d => d.val !== 'ALL')}
+            dates={dates.filter(d => d.val !== 'ALL' && d.val !== 'PRE_TRIP')}
             onDateChange={setSelectedDate}
           />
         </Suspense>

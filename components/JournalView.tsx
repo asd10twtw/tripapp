@@ -47,6 +47,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
         maxHeight: 1200,
         quality: 0.8,
       });
+      if (!compressed) return;
       setInputImage(compressed);
       setImageToCrop(null);
     } catch (err) {
@@ -58,6 +59,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
@@ -120,11 +122,10 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
     try {
       setIsUploading(true);
       if (editingId) {
-          const entryToUpdate = entries.find(en => en.id === editingId);
           await updateDoc(doc(db, 'trips', tripId, 'journal', editingId), {
               content: inputContent,
               authorId: authorId,
-              photos: inputImage ? [inputImage] : (entryToUpdate?.photos || []),
+              photos: inputImage ? [inputImage] : [],
               updatedAt: serverTimestamp()
           });
           setEditingId(null);
@@ -216,8 +217,8 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
                   type="button"
                   onClick={handleCropSave}
                   disabled={isCropping}
-                  className="flex-[2] py-4 text-white rounded-2xl font-black text-sm shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2"
-                  style={{ backgroundColor: 'var(--brand-color)' }}
+                  className="flex-[2] py-4 rounded-2xl font-black text-sm shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2"
+                  style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
                 >
                   {isCropping ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />} 
                   確認裁切
@@ -280,7 +281,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
                <PenTool size={20} />
             </div>
           ) : (
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.1)', color: 'var(--brand-color)' }}>
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.1)', color: 'var(--brand-ink)' }}>
                <PenTool size={20} />
             </div>
           )}
@@ -370,24 +371,27 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
             <div className={`flex items-center gap-3 p-3 rounded-2xl border ${
               theme === 'notebook' ? 'bg-[#FAF7EE] border-[#4A3B32]/30' : 'bg-slate-50 border-slate-100'
             }`}>
-              <div className={`w-12 h-12 bg-white rounded-xl border overflow-hidden flex-shrink-0 relative group ${
-                theme === 'notebook' ? 'border-[#4A3B32]/40' : 'border-slate-200'
-              }`}>
-                {inputImage ? (
-                  <>
+              <div className="relative flex-shrink-0">
+                <div className={`w-12 h-12 bg-white rounded-xl border overflow-hidden ${
+                  theme === 'notebook' ? 'border-[#4A3B32]/40' : 'border-slate-200'
+                }`}>
+                  {inputImage ? (
                     <img src={inputImage} className="w-full h-full object-cover" alt="Preview" />
-                    <button 
-                      type="button"
-                      onClick={() => setInputImage(null)}
-                      className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white"
-                    >
-                      <X size={14} />
-                    </button>
-                  </>
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-slate-200">
-                    <ImageIcon size={20} />
-                  </div>
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-slate-200">
+                      <ImageIcon size={20} />
+                    </div>
+                  )}
+                </div>
+                {inputImage && (
+                  <button
+                    type="button"
+                    aria-label="移除相片"
+                    onClick={() => setInputImage(null)}
+                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-800/85 text-white flex items-center justify-center shadow-sm active:scale-90 transition-transform"
+                  >
+                    <X size={11} strokeWidth={3} />
+                  </button>
                 )}
               </div>
               <label className={`flex-1 flex items-center justify-center gap-2 py-3 bg-white border rounded-xl text-xs font-black cursor-pointer transition-colors ${
@@ -415,7 +419,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ members, tripId, curre
                 type="submit" 
                 disabled={isUploading}
                 className={`flex-[2] py-3 rounded-[16px] font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50 ${
-                  theme === 'notebook' ? 'border-2 border-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]' : 'text-white shadow-lg'
+                  theme === 'notebook' ? 'border-2 border-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]' : 'shadow-lg'
                 }`}
                 style={
                   theme === 'notebook'

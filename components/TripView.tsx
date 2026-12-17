@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Tab, Member, EventCategory, UserProfile, Trip } from '../types';
 import { ScheduleView } from './ScheduleView';
@@ -54,16 +54,25 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
       setAutoOpenExpenseAdd(true);
     }
 
-    // Clear query params immediately so refreshing doesn't reopen the quick add modal
-    window.history.replaceState({}, '', location.pathname);
-  }, [location.pathname, location.search]);
-  
-  if (!tripId) {
-    navigate('/');
-    return null;
-  }
+    // Clear query params immediately via router so refreshing doesn't reopen the quick add modal
+    navigate(location.pathname, { replace: true });
+  }, [location.pathname, location.search, navigate]);
+
+  const isPlaceholderMemberId = (id: string) => /^m\d+$/.test(id) || id.startsWith('temp');
+
+  useEffect(() => {
+    if (!tripId) {
+      navigate('/', { replace: true });
+    }
+  }, [tripId, navigate]);
+
+  const safeTripId = tripId || '';
   const [members, setMembers] = useState<Member[]>([]);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const isSettingsOpenRef = useRef(false);
+  useEffect(() => {
+    isSettingsOpenRef.current = isSettingsOpen;
+  }, [isSettingsOpen]);
   const [trip, setTrip] = useState<Trip | null>(null);
   const [editName, setEditName] = useState('');
   const [editSubtitle, setEditSubtitle] = useState('');
@@ -72,6 +81,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
   const [isCurrencyManuallyLocked, setIsCurrencyManuallyLocked] = useState(false);
   const [editStartDate, setEditStartDate] = useState('');
   const [editEndDate, setEditEndDate] = useState('');
+  const [settingsDateError, setSettingsDateError] = useState<string | null>(null);
   const [hasLegacyData, setHasLegacyData] = useState(false);
   const [isMigrating, setIsMigrating] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
@@ -108,13 +118,15 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
     try {
       const croppedCanvas = await cropImageToCanvas(imageToCrop, croppedAreaPixels);
       
+      if (!safeTripId) return;
       if (cropMode === 'trip_cover') {
         const compressed = await compressImageToWebP(croppedCanvas, {
           maxWidth: 1200,
           maxHeight: 1200,
           quality: 0.8,
         });
-        await updateDoc(doc(db, 'trips', tripId), { 
+        if (!compressed) return;
+        await updateDoc(doc(db, 'trips', safeTripId), { 
           coverImage: compressed,
           updatedAt: serverTimestamp()
         });
@@ -124,7 +136,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
           maxHeight: 512,
           quality: 0.8,
         });
-        await updateDoc(doc(db, 'trips', tripId, 'members', pendingMemberId), { 
+        if (!compressed) return;
+        await updateDoc(doc(db, 'trips', safeTripId, 'members', pendingMemberId), { 
           avatar: compressed,
           updatedAt: serverTimestamp()
         });
@@ -150,6 +163,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
   const [rescueSelections, setRescueSelections] = useState<Record<string, string>>({});
 
   const scanForOrphans = async () => {
+    if (!safeTripId) return;
     setIsSearchingOrphans(true);
     try {
       const collections = ['expenses', 'todos', 'journal', 'pretrip_tasks'];
@@ -163,7 +177,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
       });
       
       for (const colName of collections) {
-        const snap = await getDocs(collection(db, 'trips', tripId, colName));
+        const snap = await getDocs(collection(db, 'trips', safeTripId, colName));
         for (const d of snap.docs) {
           const data = d.data();
           let idsToCheck: string[] = [];
@@ -172,6 +186,11 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
             idsToCheck.push(data.payerId);
             if (data.splitWithIds) idsToCheck.push(...data.splitWithIds);
             if (data.customSplits) idsToCheck.push(...Object.keys(data.customSplits));
+            if (Array.isArray(data.items)) {
+              data.items.forEach((item: any) => {
+                if (Array.isArray(item.splitWithIds)) idsToCheck.push(...item.splitWithIds);
+              });
+            }
           } else if (colName === 'todos') {
             idsToCheck.push(data.ownerId);
           } else if (colName === 'journal') {
@@ -183,9 +202,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
 
           idsToCheck.forEach(id => {
             if (id && typeof id === 'string' && !currentMemberIds.has(id)) {
-              // Only exclude common system values or known good formats if needed
-              // But for safety, catch anything that looks like a UID or legacy ID
-              if (id.length > 5 || id.startsWith('m') || id.startsWith('temp')) {
+              if (id.length > 5 || isPlaceholderMemberId(id)) {
                 foundOrphans.add(id);
               }
             }
@@ -202,41 +219,60 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
   };
 
   const rescueOrphans = async (orphanId: string, targetMemberId: string) => {
-    if (!targetMemberId || isRescuing) return;
+    if (!safeTripId || !targetMemberId || isRescuing) return;
     const targetName = members.find(m => m.id === targetMemberId)?.name || '該旅伴';
     
     setIsRescuing(true);
     try {
       // 1. Virtual Sync: Update Member document to include legacyId in array
-      await updateDoc(doc(db, 'trips', tripId, 'members', targetMemberId), {
+      await updateDoc(doc(db, 'trips', safeTripId, 'members', targetMemberId), {
         legacyIds: arrayUnion(orphanId),
         updatedAt: serverTimestamp()
       });
 
-      // 2. Physical Migration (Background Batch)
+      // 2. Physical Migration (Background Batch with fresh batch per 450 writes)
       const collections = ['expenses', 'todos', 'journal', 'pretrip_tasks'];
       let migratedCount = 0;
 
       for (const colName of collections) {
-        const snap = await getDocs(collection(db, 'trips', tripId, colName));
-        const batch = writeBatch(db);
+        const snap = await getDocs(collection(db, 'trips', safeTripId, colName));
+        let batch = writeBatch(db);
         let batchSize = 0;
 
         for (const d of snap.docs) {
           const data = d.data();
           let updated = false;
-          const newData = { ...data };
+          const newData: any = { ...data };
 
           if (colName === 'expenses') {
             if (data.payerId === orphanId) { newData.payerId = targetMemberId; updated = true; }
             if (data.splitWithIds?.includes(orphanId)) {
-              newData.splitWithIds = data.splitWithIds.map((id: string) => id === orphanId ? targetMemberId : id);
+              newData.splitWithIds = Array.from(new Set(data.splitWithIds.map((id: string) => id === orphanId ? targetMemberId : id)));
               updated = true;
             }
             if (data.customSplits && data.customSplits[orphanId] !== undefined) {
-              newData.customSplits[targetMemberId] = data.customSplits[orphanId];
-              delete newData.customSplits[orphanId];
+              const nextSplits = { ...data.customSplits };
+              nextSplits[targetMemberId] = (Number(nextSplits[targetMemberId]) || 0) + (Number(nextSplits[orphanId]) || 0);
+              delete nextSplits[orphanId];
+              newData.customSplits = nextSplits;
               updated = true;
+            }
+            if (Array.isArray(data.items)) {
+              let itemsChanged = false;
+              const nextItems = data.items.map((item: any) => {
+                if (Array.isArray(item.splitWithIds) && item.splitWithIds.includes(orphanId)) {
+                  itemsChanged = true;
+                  return {
+                    ...item,
+                    splitWithIds: Array.from(new Set(item.splitWithIds.map((id: string) => id === orphanId ? targetMemberId : id))),
+                  };
+                }
+                return item;
+              });
+              if (itemsChanged) {
+                newData.items = nextItems;
+                updated = true;
+              }
             }
           } else if (colName === 'todos') {
             if (data.ownerId === orphanId) { newData.ownerId = targetMemberId; updated = true; }
@@ -244,22 +280,23 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
             if (data.authorId === orphanId) { newData.authorId = targetMemberId; updated = true; }
           } else if (colName === 'pretrip_tasks') {
             if (data.completedBy?.includes(orphanId)) {
-              newData.completedBy = data.completedBy.map((id: string) => id === orphanId ? targetMemberId : id);
+              newData.completedBy = Array.from(new Set(data.completedBy.map((id: string) => id === orphanId ? targetMemberId : id)));
               updated = true;
             }
             if (data.assignedTo?.includes(orphanId)) {
-              newData.assignedTo = data.assignedTo.map((id: string) => id === orphanId ? targetMemberId : id);
+              newData.assignedTo = Array.from(new Set(data.assignedTo.map((id: string) => id === orphanId ? targetMemberId : id)));
               updated = true;
             }
           }
 
           if (updated) {
-            batch.update(doc(db, 'trips', tripId, colName, d.id), newData);
+            batch.update(doc(db, 'trips', safeTripId, colName, d.id), newData);
             batchSize++;
             migratedCount++;
             
-            if (batchSize >= 450) { // Batch limit is 500
+            if (batchSize >= 450) { // Batch limit is 500; must instantiate fresh batch after commit
               await batch.commit();
+              batch = writeBatch(db);
               batchSize = 0;
             }
           }
@@ -281,38 +318,59 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
     }
   };
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text).then(() => {
+  const copyToClipboard = async (text: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        if (!ok) throw new Error('execCommand copy failed');
+      }
       setIsCopied(true);
       setTimeout(() => setIsCopied(false), 2000);
-    });
+      return true;
+    } catch (err) {
+      console.warn('Clipboard copy failed:', err);
+      return false;
+    }
   };
 
   useEffect(() => {
+    if (!safeTripId) return;
     checkLegacyData();
     // Fetch trip data
-    const unsubscribeTrip = onSnapshot(doc(db, 'trips', tripId), (docSnap) => {
+    const unsubscribeTrip = onSnapshot(doc(db, 'trips', safeTripId), (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data() as Trip;
         setTrip({ id: docSnap.id, ...data });
-        setEditName(data.name || '');
-        setEditSubtitle(data.subtitle || '');
-        setEditCountry(data.country || '');
-        setEditCity(data.city || '');
-        setEditStartDate(data.startDate || '');
-        setEditEndDate(data.endDate || '');
+        if (!isSettingsOpenRef.current) {
+          setEditName(data.name || '');
+          setEditSubtitle(data.subtitle || '');
+          setEditCountry(data.country || '');
+          setEditCity(data.city || '');
+          setEditStartDate(data.startDate || '');
+          setEditEndDate(data.endDate || '');
+        }
         
         // Only attempt to set default currency if user is a member/owner and it's missing
         const isActuallyMember = data.memberUids?.includes(user.uid) || data.ownerUid === user.uid;
         if (!data.defaultCurrency && isActuallyMember) {
           const inferredCurrency = inferTripDefaultCurrency(data.country, data.city, data.name);
-          updateDoc(doc(db, 'trips', tripId), { defaultCurrency: inferredCurrency });
+          updateDoc(doc(db, 'trips', safeTripId), { defaultCurrency: inferredCurrency });
         }
       }
     });
 
     // Fetch members scoped to trip
-    const unsubscribeMembers = onSnapshot(collection(db, 'trips', tripId, 'members'), (snapshot) => {
+    const unsubscribeMembers = onSnapshot(collection(db, 'trips', safeTripId, 'members'), (snapshot) => {
       const fetchedMembers: Member[] = snapshot.docs.map(doc => {
         const data = doc.data();
         return {
@@ -322,28 +380,30 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
         } as Member;
       });
       fetchedMembers.sort((a, b) => a.id.localeCompare(b.id));
-      
-      const hasUser = fetchedMembers.some(m => m.id === user.uid);
       setMembers(fetchedMembers);
-
-      // If user is in memberUids (handled by App.tsx) but not in members subcollection, show claim modal
-      if (!hasUser && fetchedMembers.length > 0) {
-        setShowClaimModal(true);
-      } else {
-        setShowClaimModal(false);
-      }
     });
 
     return () => {
       unsubscribeTrip();
       unsubscribeMembers();
     };
-  }, [tripId]);
+  }, [safeTripId, user.uid]);
+
+  // Only show claim modal when user is confirmed in trip.memberUids but has no member doc yet
+  useEffect(() => {
+    if (!trip || members.length === 0) {
+      setShowClaimModal(false);
+      return;
+    }
+    const isTripMember = Boolean(trip.memberUids?.includes(user.uid));
+    const hasUserDoc = members.some(m => m.id === user.uid);
+    setShowClaimModal(isTripMember && !hasUserDoc);
+  }, [trip, members, user.uid]);
 
   const handleClaimIdentity = async (placeholderId: string) => {
+    if (!safeTripId) return;
     if (placeholderId !== 'new') {
-      const isPlaceholder = placeholderId.startsWith('temp') || placeholderId.startsWith('m');
-      if (!isPlaceholder) {
+      if (!isPlaceholderMemberId(placeholderId)) {
         alert("此身份已被其他真實使用者使用，無法認領。");
         setShowClaimModal(false);
         return;
@@ -351,6 +411,10 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
     }
     setIsClaiming(true);
     try {
+      const selfRef = doc(db, 'trips', safeTripId, 'members', user.uid);
+      const selfSnap = await getDoc(selfRef);
+      const existingSelfData = selfSnap.exists() ? selfSnap.data() : null;
+
       let newMember;
       if (placeholderId === 'new') {
         newMember = {
@@ -358,6 +422,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
           name: user.displayName || '新成員',
           avatar: user.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.uid}`,
           color: 'bg-sky-400',
+          ...(Array.isArray(existingSelfData?.legacyIds) ? { legacyIds: existingSelfData.legacyIds } : {}),
           updatedAt: serverTimestamp()
         };
       } else {
@@ -366,51 +431,81 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
 
         let finalAvatar = user.photoURL || placeholder.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.uid}`;
         if (finalAvatar.startsWith('data:image')) {
-          finalAvatar = await compressImageToWebP(finalAvatar, {
+          const compressedAvatar = await compressImageToWebP(finalAvatar, {
             maxWidth: 512,
             maxHeight: 512,
             quality: 0.8,
           });
+          if (compressedAvatar) {
+            finalAvatar = compressedAvatar;
+          }
         }
+
+        const mergedLegacyIds = Array.from(
+          new Set([
+            ...(Array.isArray(existingSelfData?.legacyIds) ? existingSelfData.legacyIds : []),
+            ...(Array.isArray(placeholder.legacyIds) ? placeholder.legacyIds : []),
+            placeholderId,
+          ])
+        );
 
         newMember = {
           ...placeholder,
           id: user.uid,
           name: user.displayName || placeholder.name,
           avatar: finalAvatar,
-          legacyIds: [placeholderId],
+          legacyIds: mergedLegacyIds,
           updatedAt: serverTimestamp()
         };
       }
       
-      await setDoc(doc(db, 'trips', tripId, 'members', user.uid), newMember);
+      await setDoc(selfRef, newMember);
 
       if (placeholderId !== 'new') {
         // Delete placeholder
-        await deleteDoc(doc(db, 'trips', tripId, 'members', placeholderId));
+        await deleteDoc(doc(db, 'trips', safeTripId, 'members', placeholderId));
 
         // Migrate all data associated with placeholderId to user.uid
         const collections = ['expenses', 'todos', 'journal', 'pretrip_tasks'];
         
         for (const colName of collections) {
-          const colRef = collection(db, 'trips', tripId, colName);
+          const colRef = collection(db, 'trips', safeTripId, colName);
           const snap = await getDocs(colRef);
           
           for (const d of snap.docs) {
             const data = d.data();
             let updated = false;
-            const newData = { ...data };
+            const newData: any = { ...data };
 
             if (colName === 'expenses') {
               if (data.payerId === placeholderId) { newData.payerId = user.uid; updated = true; }
               if (data.splitWithIds?.includes(placeholderId)) {
-                newData.splitWithIds = data.splitWithIds.map((id: string) => id === placeholderId ? user.uid : id);
+                newData.splitWithIds = Array.from(new Set(data.splitWithIds.map((id: string) => id === placeholderId ? user.uid : id)));
                 updated = true;
               }
               if (data.customSplits?.[placeholderId] !== undefined) {
-                newData.customSplits[user.uid] = data.customSplits[placeholderId];
-                delete newData.customSplits[placeholderId];
+                const nextSplits = { ...data.customSplits };
+                nextSplits[user.uid] = (Number(nextSplits[user.uid]) || 0) + (Number(nextSplits[placeholderId]) || 0);
+                delete nextSplits[placeholderId];
+                newData.customSplits = nextSplits;
                 updated = true;
+              }
+              if (Array.isArray(data.items)) {
+                let itemsChanged = false;
+                const nextItems = data.items.map((item: any) => {
+                  if (Array.isArray(item.splitWithIds) && item.splitWithIds.includes(placeholderId)) {
+                    itemsChanged = true;
+                    return {
+                      ...item,
+                      splitWithIds: Array.from(new Set(item.splitWithIds.map((id: string) => id === placeholderId ? user.uid : id))),
+                    };
+                  }
+                  return item;
+                });
+                if (itemsChanged) {
+                  newData.items = nextItems;
+                  updated = true;
+                }
               }
             } else if (colName === 'todos') {
               if (data.ownerId === placeholderId) { newData.ownerId = user.uid; updated = true; }
@@ -418,17 +513,17 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               if (data.authorId === placeholderId) { newData.authorId = user.uid; updated = true; }
             } else if (colName === 'pretrip_tasks') {
               if (data.completedBy?.includes(placeholderId)) {
-                newData.completedBy = data.completedBy.map((id: string) => id === placeholderId ? user.uid : id);
+                newData.completedBy = Array.from(new Set(data.completedBy.map((id: string) => id === placeholderId ? user.uid : id)));
                 updated = true;
               }
               if (data.assignedTo?.includes(placeholderId)) {
-                newData.assignedTo = data.assignedTo.map((id: string) => id === placeholderId ? user.uid : id);
+                newData.assignedTo = Array.from(new Set(data.assignedTo.map((id: string) => id === placeholderId ? user.uid : id)));
                 updated = true;
               }
             }
 
             if (updated) {
-              await updateDoc(doc(db, 'trips', tripId, colName, d.id), newData);
+              await updateDoc(doc(db, 'trips', safeTripId, colName, d.id), newData);
             }
           }
         }
@@ -488,6 +583,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
 
   const handleMemberAvatarChange = async (memberId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onloadend = async () => {
@@ -502,6 +598,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
 
   const handleTripCoverChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -518,18 +615,27 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
     field: 'name' | 'subtitle' | 'country' | 'city' | 'startDate' | 'endDate' | 'defaultCurrency',
     value: any
   ) => {
-    if (field === 'name') setEditName(value);
-    if (field === 'subtitle') setEditSubtitle(value);
-    if (field === 'country') setEditCountry(value);
-    if (field === 'city') setEditCity(value);
-    if (field === 'startDate') setEditStartDate(value);
-    if (field === 'endDate') setEditEndDate(value);
+    if (!safeTripId) return;
     if (field === 'defaultCurrency') setIsCurrencyManuallyLocked(true);
+
+    if (field === 'endDate' && editStartDate && value && value < editStartDate) {
+      setSettingsDateError('結束日期不能早於開始日期');
+      return;
+    }
+    setSettingsDateError(null);
+
+    const currentVal = trip ? (trip[field] ?? '') : '';
+    if (value === currentVal) return;
 
     const payload: Record<string, any> = {
       [field]: value,
       updatedAt: serverTimestamp(),
     };
+
+    if (field === 'startDate' && editEndDate && value && value > editEndDate) {
+      setEditEndDate(value);
+      payload.endDate = value;
+    }
 
     if ((field === 'country' || field === 'city') && !isCurrencyManuallyLocked) {
       const nextCountry = field === 'country' ? value : editCountry;
@@ -540,7 +646,43 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
       }
     }
 
-    await updateDoc(doc(db, 'trips', tripId), payload);
+    await updateDoc(doc(db, 'trips', safeTripId), payload);
+  };
+
+  const flushTripInfoChanges = async () => {
+    if (!safeTripId || !trip) return;
+    if (editStartDate && editEndDate && editEndDate < editStartDate) {
+      setSettingsDateError('結束日期不能早於開始日期');
+      return false;
+    }
+    setSettingsDateError(null);
+
+    const payload: Record<string, any> = {};
+    if (editName !== (trip.name || '')) payload.name = editName;
+    if (editSubtitle !== (trip.subtitle || '')) payload.subtitle = editSubtitle;
+    if (editCountry !== (trip.country || '')) payload.country = editCountry;
+    if (editCity !== (trip.city || '')) payload.city = editCity;
+    if (editStartDate !== (trip.startDate || '')) payload.startDate = editStartDate;
+    if (editEndDate !== (trip.endDate || '')) payload.endDate = editEndDate;
+
+    if ((payload.country !== undefined || payload.city !== undefined) && !isCurrencyManuallyLocked) {
+      const suggested = suggestCurrencyFromLocation(editCountry, editCity);
+      if (suggested && suggested !== trip.defaultCurrency) {
+        payload.defaultCurrency = suggested;
+      }
+    }
+
+    if (Object.keys(payload).length > 0) {
+      payload.updatedAt = serverTimestamp();
+      await updateDoc(doc(db, 'trips', safeTripId), payload);
+    }
+    return true;
+  };
+
+  const handleCloseSettings = async () => {
+    const ok = await flushTripInfoChanges();
+    if (ok === false) return;
+    setIsSettingsOpen(false);
   };
 
   const handleAddMember = async () => {
@@ -558,17 +700,22 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
   };
 
   const handleDeleteMember = async () => {
-    if (!memberToDelete || !trip) return;
+    if (!memberToDelete || !trip || !safeTripId) return;
+    if (memberToDelete === trip.ownerUid) {
+      alert("無法刪除旅程建立者！");
+      setMemberToDelete(null);
+      return;
+    }
     try {
       // 1. Remove from memberUids array on the trip document
       const updatedUids = trip.memberUids.filter(id => id !== memberToDelete);
-      await updateDoc(doc(db, 'trips', tripId), { 
+      await updateDoc(doc(db, 'trips', safeTripId), { 
         memberUids: updatedUids,
         updatedAt: serverTimestamp()
       });
       
       // 2. Delete the member document from subcollection
-      await deleteDoc(doc(db, 'trips', tripId, 'members', memberToDelete));
+      await deleteDoc(doc(db, 'trips', safeTripId, 'members', memberToDelete));
       setMemberToDelete(null);
     } catch (err) {
       console.error("Delete member failed:", err);
@@ -576,6 +723,10 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
   };
 
   const confirmDeleteMember = (memberId: string) => {
+    if (trip?.ownerUid === memberId) {
+      alert("無法刪除旅程建立者喔！");
+      return;
+    }
     if (members.length <= 1) {
       alert("旅程至少需要保留一位成員喔！");
       return;
@@ -686,6 +837,10 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
     return 'bg-transparent';
   };
 
+  if (!tripId) {
+    return null;
+  }
+
   return (
     <div className={`h-full flex flex-col w-full max-w-md mx-auto relative overflow-hidden transition-colors duration-500`}>
       {/* Background doodles are handled by App.tsx */}
@@ -727,7 +882,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                     ? 'text-stone-400 font-hipster'
                     : 'text-slate-400'
                 }`}
-                style={user.profileTheme === 'handdrawn' ? { color: 'var(--brand-color)' } : undefined}
+                style={user.profileTheme === 'handdrawn' ? { color: 'var(--brand-ink)' } : undefined}
               >
                 {formattedDateRange}
               </div>
@@ -748,6 +903,15 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
             </button>
             <button 
               onClick={() => {
+                if (trip) {
+                  setEditName(trip.name || '');
+                  setEditSubtitle(trip.subtitle || '');
+                  setEditCountry(trip.country || '');
+                  setEditCity(trip.city || '');
+                  setEditStartDate(trip.startDate || '');
+                  setEditEndDate(trip.endDate || '');
+                }
+                setSettingsDateError(null);
                 setIsCurrencyManuallyLocked(false);
                 setIsAdvancedToolsOpen(false);
                 setHasScannedOrphans(false);
@@ -785,7 +949,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                     : user.profileTheme === 'handdrawn'
                     ? 'text-[#4B3F35] drop-shadow-sm'
                     : 'drop-shadow-sm'
-                }`} style={user.profileTheme !== 'handdrawn' && user.profileTheme !== 'notebook' && user.profileTheme !== 'pop' ? { color: 'var(--brand-color)' } : {}}>
+                }`} style={user.profileTheme !== 'handdrawn' && user.profileTheme !== 'notebook' && user.profileTheme !== 'pop' ? { color: 'var(--brand-ink)' } : {}}>
                   {user.profileTheme === 'handdrawn'
                     ? displayTripName.split(/(\s+)/).map((part, i) => {
                         if (/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]+$/.test(part)) {
@@ -826,14 +990,14 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                   ? 'border-2 border-[#4A3B32] text-[#4A3B32]'
                   : user.profileTheme === 'pop'
                   ? 'border-2 border-[#3E3A39] text-[#3E3A39]'
-                  : 'text-white'
+                  : ''
               }`} style={
                 user.profileTheme === 'notebook'
                   ? { backgroundColor: 'var(--brand-color)', boxShadow: '1.5px 1.5px 0px #4A3B32' }
                   : user.profileTheme === 'pop'
                   ? { backgroundColor: 'var(--brand-color)', boxShadow: 'none' }
                   : user.profileTheme !== 'handdrawn'
-                  ? { backgroundColor: 'var(--brand-color)' }
+                  ? { backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }
                   : {}
               }>
                 {primaryBadgeText}
@@ -891,7 +1055,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                     ? {
                         backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)',
                         borderColor: 'rgba(var(--brand-color-rgb), 0.3)',
-                        color: 'var(--brand-color)',
+                        color: 'var(--brand-ink)',
                       }
                     : undefined
                 }
@@ -1039,8 +1203,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                 <button
                   onClick={handleCropSave}
                   disabled={isCropping}
-                  className="flex-[2] py-4 text-white rounded-2xl font-black text-sm shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2"
-                  style={{ backgroundColor: 'var(--brand-color)' }}
+                  className="flex-[2] py-4 rounded-2xl font-black text-sm shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2"
+                  style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
                 >
                   {isCropping ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />} 
                   確認裁切
@@ -1062,7 +1226,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
             >
               <div className="text-center mb-8">
                 <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                  <UserCheck size={32} style={{ color: 'var(--brand-color)' }} />
+                  <UserCheck size={32} style={{ color: 'var(--brand-ink)' }} />
                 </div>
                 <h2 className="text-xl font-black text-slate-800 mb-2 tracking-tight">認領您的旅伴身份</h2>
                 <p className="text-slate-400 text-xs font-bold leading-relaxed">
@@ -1071,7 +1235,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               </div>
 
               <div className="space-y-3 max-h-[320px] overflow-y-auto no-scrollbar pr-1">
-                {members.filter(m => m.id.startsWith('m') || m.id.startsWith('temp')).map(m => (
+                {members.filter(m => isPlaceholderMemberId(m.id)).map(m => (
                   <button
                     key={m.id}
                     disabled={isClaiming}
@@ -1090,11 +1254,11 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                       <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} alt={m.name} className="w-full h-full object-cover" />
                     </div>
                     <div className="text-left flex-1">
-                      <div className="text-sm font-black text-slate-700 transition-colors group-hover:opacity-80" style={{ color: 'var(--brand-color)' }}>{m.name}</div>
+                      <div className="text-sm font-black transition-colors group-hover:opacity-80" style={{ color: 'var(--brand-ink)' }}>{m.name}</div>
                       <div className="text-[10px] font-bold text-slate-300 uppercase tracking-widest">點擊認領此身份</div>
                     </div>
                     {isClaiming ? (
-                      <Loader2 size={16} className="animate-spin" style={{ color: 'var(--brand-color)' }} />
+                      <Loader2 size={16} className="animate-spin" style={{ color: 'var(--brand-ink)' }} />
                     ) : (
                       <Plus size={16} className="text-slate-200 group-hover:text-sky-400" />
                     )}
@@ -1113,7 +1277,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               </div>
 
               {isClaiming && (
-                <div className="mt-6 flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest animate-pulse" style={{ color: 'var(--brand-color)' }}>
+                <div className="mt-6 flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest animate-pulse" style={{ color: 'var(--brand-ink)' }}>
                   <Loader2 size={12} className="animate-spin" />
                   正在同步資料中...
                 </div>
@@ -1128,7 +1292,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setIsSettingsOpen(false)}
+              onClick={handleCloseSettings}
               className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
             />
             <motion.div 
@@ -1139,7 +1303,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
             >
               <div className="flex items-center justify-between mb-8">
                 <h2 className="text-2xl font-black text-slate-800">旅程設定</h2>
-                <button onClick={exportToExcel} className="p-2 rounded-xl transition-colors" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.1)', color: 'var(--brand-color)' }}>
+                <button onClick={exportToExcel} className="p-2 rounded-xl transition-colors" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)', color: 'var(--brand-ink)' }}>
                   <FileSpreadsheet size={20} />
                 </button>
               </div>
@@ -1153,7 +1317,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                       <input 
                         type="text" 
                         value={editName} 
-                        onChange={(e) => handleUpdateTripInfo('name', e.target.value)}
+                        onChange={(e) => setEditName(e.target.value)}
+                        onBlur={() => handleUpdateTripInfo('name', editName)}
                         className="w-full bg-transparent border-none outline-none font-bold text-slate-700 text-sm"
                       />
                     </div>
@@ -1162,7 +1327,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                       <input 
                         type="text" 
                         value={editSubtitle} 
-                        onChange={(e) => handleUpdateTripInfo('subtitle', e.target.value)}
+                        onChange={(e) => setEditSubtitle(e.target.value)}
+                        onBlur={() => handleUpdateTripInfo('subtitle', editSubtitle)}
                         placeholder="例如：時光膠囊"
                         className="w-full bg-transparent border-none outline-none font-bold text-slate-700 text-sm"
                       />
@@ -1173,7 +1339,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                         <input 
                           type="text" 
                           value={editCountry} 
-                          onChange={(e) => handleUpdateTripInfo('country', e.target.value)}
+                          onChange={(e) => setEditCountry(e.target.value)}
+                          onBlur={() => handleUpdateTripInfo('country', editCountry)}
                           placeholder="例如：日本"
                           className="w-full bg-transparent border-none outline-none font-bold text-slate-700 text-sm"
                         />
@@ -1183,7 +1350,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                         <input 
                           type="text" 
                           value={editCity} 
-                          onChange={(e) => handleUpdateTripInfo('city', e.target.value)}
+                          onChange={(e) => setEditCity(e.target.value)}
+                          onBlur={() => handleUpdateTripInfo('city', editCity)}
                           placeholder="例如：東京+熱海"
                           className="w-full bg-transparent border-none outline-none font-bold text-slate-700 text-sm"
                         />
@@ -1195,7 +1363,15 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                         <input 
                           type="date" 
                           value={editStartDate} 
-                          onChange={(e) => handleUpdateTripInfo('startDate', e.target.value)}
+                          onChange={(e) => {
+                            const nextStart = e.target.value;
+                            setEditStartDate(nextStart);
+                            if (editEndDate && nextStart && nextStart > editEndDate) {
+                              setEditEndDate(nextStart);
+                            }
+                            setSettingsDateError(null);
+                          }}
+                          onBlur={() => handleUpdateTripInfo('startDate', editStartDate)}
                           className="w-full bg-transparent border-none outline-none font-bold text-slate-700 text-[11px]"
                         />
                       </div>
@@ -1204,11 +1380,24 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                         <input 
                           type="date" 
                           value={editEndDate} 
-                          onChange={(e) => handleUpdateTripInfo('endDate', e.target.value)}
+                          min={editStartDate || undefined}
+                          onChange={(e) => {
+                            const nextEnd = e.target.value;
+                            setEditEndDate(nextEnd);
+                            if (editStartDate && nextEnd && nextEnd < editStartDate) {
+                              setSettingsDateError('結束日期不能早於開始日期');
+                            } else {
+                              setSettingsDateError(null);
+                            }
+                          }}
+                          onBlur={() => handleUpdateTripInfo('endDate', editEndDate)}
                           className="w-full bg-transparent border-none outline-none font-bold text-slate-700 text-[11px]"
                         />
                       </div>
                     </div>
+                    {settingsDateError && (
+                      <p className="text-[11px] font-bold text-rose-500 px-1">{settingsDateError}</p>
+                    )}
                     <div className={`${user.profileTheme === 'handdrawn' ? 'p-3' : 'bg-slate-50 p-3 rounded-2xl border border-slate-100'}`}>
                       <div className="flex items-center justify-between mb-1">
                         <label className="text-[8px] font-black text-slate-300 uppercase">旅程預設幣別 (當前國家貨幣)</label>
@@ -1232,7 +1421,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                 <div>
                   <div className="flex items-center justify-between mb-3">
                     <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 block">封面圖片</label>
-                    <label className="text-[10px] font-black uppercase tracking-widest cursor-pointer flex items-center gap-1" style={{ color: 'var(--brand-color)' }}>
+                    <label className="text-[10px] font-black uppercase tracking-widest cursor-pointer flex items-center gap-1" style={{ color: 'var(--brand-ink)' }}>
                       <ImageIcon size={12} /> 更換封面
                       <input type="file" className="hidden" onChange={handleTripCoverChange} accept="image/*" />
                     </label>
@@ -1253,7 +1442,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                     <button 
                       onClick={() => setIsAddMemberModalOpen(true)} 
                       className="text-[10px] font-black uppercase tracking-widest flex items-center gap-1"
-                      style={{ color: 'var(--brand-color)' }}
+                      style={{ color: 'var(--brand-ink)' }}
                     >
                       <UserPlus size={12} /> 新增成員
                     </button>
@@ -1272,12 +1461,14 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                         <div className="flex-1 min-w-0">
                           <MemberNameInput member={m} onUpdate={handleUpdateMemberName} />
                         </div>
-                        <button 
-                          onClick={() => confirmDeleteMember(m.id)}
-                          className="w-10 h-10 flex items-center justify-center text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all active:scale-90"
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        {m.id !== trip?.ownerUid && (
+                          <button 
+                            onClick={() => confirmDeleteMember(m.id)}
+                            className="w-10 h-10 flex items-center justify-center text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all active:scale-90"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1286,8 +1477,9 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
 
               <div className="mt-8">
                 <button 
-                  onClick={() => setIsSettingsOpen(false)}
-                  className="w-full py-4 bg-slate-900 text-white rounded-xl font-black text-sm shadow-xl active:scale-95 transition-all"
+                  onClick={handleCloseSettings}
+                  className="w-full py-4 rounded-xl font-black text-sm shadow-xl active:scale-95 transition-all"
+                  style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
                 >
                   完成設定
                 </button>
@@ -1420,7 +1612,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
               className="relative w-full max-w-xs bg-white rounded-[32px] p-8 shadow-2xl"
             >
-              <h3 className="text-xl font-black text-slate-800 mb-6 font-sans">新增成員 ✨</h3>
+              <h3 className="text-xl font-black text-slate-800 mb-6">新增成員 ✨</h3>
               <div className="space-y-4">
                 <div>
                   <label className="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 block">成員名稱</label>
@@ -1429,7 +1621,7 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                     value={newMemberName}
                     onChange={(e) => setNewMemberName(e.target.value)}
                     placeholder="請輸入成員名稱"
-                    className="w-full p-4 bg-slate-50 rounded-2xl text-sm font-bold border-none outline-none focus:ring-2 transition-all font-sans"
+                    className="w-full p-4 bg-slate-50 rounded-2xl text-sm font-bold border-none outline-none focus:ring-2 transition-all"
                     style={{ '--tw-ring-color': 'rgba(var(--brand-color-rgb), 0.2)' } as React.CSSProperties}
                     autoFocus
                   />
@@ -1443,8 +1635,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                   </button>
                   <button 
                     onClick={handleAddMember}
-                    className="flex-1 py-4 text-white rounded-2xl font-black text-xs shadow-lg active:scale-95 transition-all"
-                    style={{ backgroundColor: 'var(--brand-color)', boxShadow: '0 10px 15px -3px rgba(var(--brand-color-rgb), 0.2)' }}
+                    className="flex-1 py-4 rounded-2xl font-black text-xs shadow-lg active:scale-95 transition-all"
+                    style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)', boxShadow: '0 10px 15px -3px rgba(var(--brand-color-rgb), 0.2)' }}
                   >
                     加入
                   </button>
@@ -1475,10 +1667,10 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               <div className="w-16 h-16 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-4 text-rose-500">
                 {tripDangerModalMode === 'delete' ? <Trash2 size={32} /> : <LogOut size={32} />}
               </div>
-              <h3 className="text-xl font-black text-slate-800 mb-2 font-sans">
+              <h3 className="text-xl font-black text-slate-800 mb-2">
                 {tripDangerModalMode === 'delete' ? '刪除這趟旅程？' : '退出這趟旅程？'}
               </h3>
-              <p className="text-slate-400 text-xs font-bold mb-8 leading-relaxed font-sans px-2">
+              <p className="text-slate-400 text-xs font-bold mb-8 leading-relaxed px-2">
                 {tripDangerModalMode === 'delete'
                   ? `確定要刪除「${trip?.name}」嗎？此動作將會「永久刪除」旅程內的所有行程、記帳與照片，所有成員都將失去存取權，且無法復原。`
                   : `確定要退出「${trip?.name}」嗎？退出後您將無法再查看或編輯此旅程，該旅程也不會再出現在您的首頁。`
@@ -1564,8 +1756,8 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
               <div className="w-16 h-16 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-4 text-rose-500">
                 <AlertCircle size={32} />
               </div>
-              <h3 className="text-xl font-black text-slate-800 mb-2 font-sans">刪除旅伴？</h3>
-              <p className="text-slate-400 text-[10px] font-bold mb-8 leading-relaxed font-sans">
+              <h3 className="text-xl font-black text-slate-800 mb-2">刪除旅伴？</h3>
+              <p className="text-slate-400 text-[10px] font-bold mb-8 leading-relaxed">
                 確定要刪除這名成員嗎？<br/>
                 刪除後，該成員建立的支出與紀錄將標記為「遺失資料」，您可以之後重新分配給其他成員。
               </p>
@@ -1624,29 +1816,31 @@ export const TripView: React.FC<TripViewProps> = ({ user, onBack }) => {
                   成員邀請編號
                 </div>
                 <div className="text-xl font-black text-sky-600 tracking-wider break-all text-center font-mono">
-                  {trip?.inviteCode || tripId.substring(0, 8)}
+                  {trip?.inviteCode || tripId}
                 </div>
                 <button 
                   onClick={() => {
-                    const text = trip?.inviteCode || tripId.substring(0, 8);
+                    const text = trip?.inviteCode || tripId;
                     copyToClipboard(text);
                   }}
                   className="px-4 py-2 bg-white rounded-full text-[10px] font-black border shadow-sm active:scale-95 transition-all"
-                  style={{ color: 'var(--brand-color)', borderColor: 'rgba(var(--brand-color-rgb), 0.2)' }}
+                  style={{ color: 'var(--brand-ink)', borderColor: 'rgba(var(--brand-color-rgb), 0.2)' }}
                 >
                   {isCopied ? '已複製編號' : '複製編號'}
                 </button>
               </div>
 
               <button 
-                onClick={() => {
-                  const displayCode = trip?.inviteCode || tripId.substring(0, 8);
-                  const url = `${window.location.origin}?tripId=${displayCode}`;
-                  copyToClipboard(url);
-                  setIsQrModalOpen(false);
+                onClick={async () => {
+                  const shareCode = trip?.inviteCode || tripId;
+                  const url = `${window.location.origin}?tripId=${encodeURIComponent(shareCode)}`;
+                  const copied = await copyToClipboard(url);
+                  if (copied) {
+                    setTimeout(() => setIsQrModalOpen(false), 600);
+                  }
                 }}
-                className="w-full py-4 text-white rounded-2xl font-black text-sm shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2"
-                style={{ backgroundColor: 'var(--brand-color)', boxShadow: '0 10px 15px -3px rgba(var(--brand-color-rgb), 0.2)' }}
+                className="w-full py-4 rounded-2xl font-black text-sm shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2"
+                style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)', boxShadow: '0 10px 15px -3px rgba(var(--brand-color-rgb), 0.2)' }}
               >
                 <Check size={18} /> {isCopied ? '已複製邀請連結' : '複製邀請連結'}
               </button>

@@ -9,6 +9,7 @@ import { db } from '../services/firebase';
 import Cropper from 'react-easy-crop';
 import { useCallback } from 'react';
 import { compressImageToWebP, cropImageToCanvas } from '../utils/imageToWebp';
+import { applyThemeCssVariables } from '../utils/themeVars';
 
 interface ProfileViewProps {
   user: UserProfile;
@@ -32,48 +33,58 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
   const [totalTravelDays, setTotalTravelDays] = useState(0);
 
   useEffect(() => {
-    // Calculate total travel days for all trips
+    let cancelled = false;
+
+    const parseLocalYMD = (ymd?: string): Date | null => {
+      if (!ymd) return null;
+      const parts = ymd.split('-').map(Number);
+      if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return null;
+      const [y, m, d] = parts;
+      return new Date(y, m - 1, d);
+    };
+
+    const nowDate = new Date();
+    const todayStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+    const currentYear = nowDate.getFullYear();
+
+    // Calculate total travel days for all trips using local calendar dates
     const days = trips.reduce((acc, trip) => {
-      if (!trip.startDate || !trip.endDate) return acc;
-      const start = new Date(trip.startDate);
-      const end = new Date(trip.endDate);
+      const start = parseLocalYMD(trip.startDate);
+      const end = parseLocalYMD(trip.endDate);
+      if (!start || !end) return acc;
       const diffTime = Math.abs(end.getTime() - start.getTime());
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-      return acc + (isNaN(diffDays) ? 0 : diffDays);
+      const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1;
+      return acc + (Number.isFinite(diffDays) ? diffDays : 0);
     }, 0);
     setTotalTravelDays(days);
 
     // Calculate top city (Most visited destination)
-    // Consistent logic with MemberProfileModal.tsx
-    const now = new Date().getTime();
-    const cityStats: Record<string, { count: number, latestCompletedDate: number }> = {};
-    
+    const cityStats: Record<string, { count: number; latestCompletedDate: number }> = {};
+
     trips.forEach(t => {
       if (t.city) {
-        // Handle multiple delimiters (+ or /) and trim
         const individualCities = t.city.split(/[\+\/]+/).map(c => c.trim()).filter(Boolean);
-        const tripEndDate = t.endDate ? new Date(t.endDate).getTime() : 0;
-        // A trip is considered completed only AFTER the end day has passed (next day midnight)
-        const isCompleted = tripEndDate > 0 && (tripEndDate + 86400000) <= now;
-        
+        const endLocal = parseLocalYMD(t.endDate);
+        const tripEndTime = endLocal ? endLocal.getTime() : 0;
+        // A trip is considered completed strictly after its end calendar date has passed
+        const isCompleted = tripEndTime > 0 && todayStart > tripEndTime;
+
         individualCities.forEach(trimmedCity => {
           if (!cityStats[trimmedCity]) {
             cityStats[trimmedCity] = { count: 0, latestCompletedDate: 0 };
           }
           cityStats[trimmedCity].count += 1;
-          if (isCompleted && tripEndDate > cityStats[trimmedCity].latestCompletedDate) {
-            cityStats[trimmedCity].latestCompletedDate = tripEndDate;
+          if (isCompleted && tripEndTime > cityStats[trimmedCity].latestCompletedDate) {
+            cityStats[trimmedCity].latestCompletedDate = tripEndTime;
           }
         });
       }
     });
 
     const sortedCities = Object.entries(cityStats).sort((a, b) => {
-      // Primary: Visit count DESC
       if (b[1].count !== a[1].count) {
         return b[1].count - a[1].count;
       }
-      // Secondary: Latest completed date DESC (most recent completed trip wins tie)
       return b[1].latestCompletedDate - a[1].latestCompletedDate;
     });
 
@@ -83,88 +94,107 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
       setTopCityStat("尚未設定");
     }
 
-    // Calculate personal annual spending - Sync logic with ExpenseView.tsx for absolute accuracy
+    // Calculate personal annual spending - Sync logic with ExpenseView.tsx
     const fetchSpending = async () => {
-      let grandTotal = 0;
-      const currentYear = new Date().getFullYear();
-      
       try {
+        const myUid = user.uid;
         const spendingResults = await Promise.all(trips.map(async (trip) => {
-          // Check if the trip belongs to the current year and is completed
-          const tripYear = trip.startDate ? new Date(trip.startDate).getFullYear() : null;
+          const startLocal = parseLocalYMD(trip.startDate);
+          const endLocal = parseLocalYMD(trip.endDate);
+          const tripYear = startLocal ? startLocal.getFullYear() : null;
           if (tripYear !== currentYear) return 0;
-          
-          // Only count spending for completed trips (endDate has passed)
-          const isCompleted = trip.endDate ? new Date(trip.endDate) < new Date() : false;
+
+          // Only count spending for completed trips (endDate calendar day has passed)
+          const isCompleted = !!endLocal && todayStart > endLocal.getTime();
           if (!isCompleted) return 0;
 
           let tripTotalShare = 0;
 
-          const expensesSnap = await getDocs(collection(db, 'trips', trip.id, 'expenses'));
-          
-          // Sync with ExpenseView: always use amountTWD and proportional customSplits ratio across all currencies
-          const myUid = user.uid;
+          const [memberSnap, expensesSnap] = await Promise.all([
+            getDoc(doc(db, 'trips', trip.id, 'members', myUid)).catch(() => null),
+            getDocs(collection(db, 'trips', trip.id, 'expenses')),
+          ]);
+
+          const legacyIds: string[] =
+            memberSnap && memberSnap.exists() && Array.isArray(memberSnap.data()?.legacyIds)
+              ? memberSnap.data().legacyIds
+              : [];
+          const myIds = new Set<string>([myUid, ...legacyIds]);
+
           expensesSnap.forEach(docSnap => {
             const exp = docSnap.data() as Expense;
-            
-            // Normalize participant IDs (handle legacy 'm2' mapping)
-            const splitIds = (exp.splitWithIds || []).map(id => id === 'm2' ? myUid : id);
-            
-            if (splitIds.includes(myUid)) {
-              let myShare = 0;
-              const currentTWD = Number(exp.amountTWD) || 0;
 
-              let rawAmount = exp.amount;
-              if (rawAmount === undefined) {
-                if (exp.currency === 'TWD') {
-                  rawAmount = exp.amountTWD ?? 0;
-                } else if (exp.currency === 'JPY') {
-                  rawAmount = exp.amountJPY ?? exp.amountTWD ?? 0;
-                } else if (exp.currency === 'KRW') {
-                  rawAmount = exp.amountKRW ?? exp.amountTWD ?? 0;
-                } else if (exp.amountKRW !== undefined) {
-                  rawAmount = exp.amountKRW;
-                } else if (exp.amountJPY !== undefined) {
-                  rawAmount = exp.amountJPY;
-                } else {
-                  rawAmount = exp.amountTWD ?? 0;
-                }
-              }
-              const numericRawAmount = Number(rawAmount) || 0;
-              
-              // Handle custom splits or simple split
-              if (exp.customSplits && Object.keys(exp.customSplits).length > 0) {
-                // Normalize customSplits keys
-                const normalizedSplits: Record<string, number> = {};
-                Object.entries(exp.customSplits).forEach(([id, val]) => {
-                  normalizedSplits[id === 'm2' ? myUid : id] = Number(val) || 0;
-                });
-
-                if (normalizedSplits[myUid] !== undefined) {
-                  const ratio = numericRawAmount > 0 ? (currentTWD / numericRawAmount) : 1;
-                  myShare = normalizedSplits[myUid] * ratio;
-                }
+            let rawAmount = exp.amount;
+            if (rawAmount === undefined) {
+              if (exp.currency === 'TWD') {
+                rawAmount = exp.amountTWD ?? 0;
+              } else if (exp.currency === 'JPY') {
+                rawAmount = exp.amountJPY ?? exp.amountTWD ?? 0;
+              } else if (exp.currency === 'KRW') {
+                rawAmount = exp.amountKRW ?? exp.amountTWD ?? 0;
+              } else if (exp.amountKRW !== undefined) {
+                rawAmount = exp.amountKRW;
+              } else if (exp.amountJPY !== undefined) {
+                rawAmount = exp.amountJPY;
               } else {
-                myShare = splitIds.length > 0 ? currentTWD / splitIds.length : 0;
+                rawAmount = exp.amountTWD ?? 0;
               }
-              
-              if (Number.isFinite(myShare)) {
-                tripTotalShare += myShare;
+            }
+            const numericRawAmount = Number(rawAmount) || 0;
+            let currentTWD = Number(exp.amountTWD);
+            if (!Number.isFinite(currentTWD)) {
+              currentTWD = exp.currency === 'TWD' ? numericRawAmount : 0;
+            }
+
+            if (exp.customSplits && Object.keys(exp.customSplits).length > 0) {
+              let myCustomSum = 0;
+              let hasMySplit = false;
+              Object.entries(exp.customSplits).forEach(([id, val]) => {
+                if (myIds.has(id)) {
+                  const num = Number(val);
+                  if (Number.isFinite(num)) {
+                    myCustomSum += num;
+                    hasMySplit = true;
+                  }
+                }
+              });
+
+              if (hasMySplit) {
+                const ratio = numericRawAmount > 0 ? (currentTWD / numericRawAmount) : 1;
+                const myShare = myCustomSum * ratio;
+                if (Number.isFinite(myShare)) {
+                  tripTotalShare += myShare;
+                }
+              }
+            } else {
+              const splitIds = Array.from(
+                new Set((exp.splitWithIds || []).map(id => (myIds.has(id) ? myUid : id)))
+              );
+              if (splitIds.includes(myUid) && splitIds.length > 0) {
+                const myShare = currentTWD / splitIds.length;
+                if (Number.isFinite(myShare)) {
+                  tripTotalShare += myShare;
+                }
               }
             }
           });
-          
+
           return Math.round(tripTotalShare);
         }));
-        
-        grandTotal = spendingResults.reduce((acc, val) => acc + val, 0);
-        setAnnualSpending(grandTotal);
+
+        const grandTotal = spendingResults.reduce((acc, val) => acc + val, 0);
+        if (!cancelled) {
+          setAnnualSpending(grandTotal);
+        }
       } catch (err) {
         console.error('Failed to fetch spending:', err);
       }
     };
-    
+
     fetchSpending();
+    return () => {
+      cancelled = true;
+    };
   }, [trips, user.uid]);
 
   const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -187,6 +217,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
         maxHeight: 512,
         quality: 0.8,
       });
+      if (!finalImage) return;
       setEditPhoto(finalImage);
       setImageToCrop(null);
     } catch (err) {
@@ -198,6 +229,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     // Initial check for very large files to save processing
@@ -429,19 +461,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
     );
     document.body.classList.add(`theme-${themeId}`);
 
-    const hex = defaultColor.replace('#', '');
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-    document.documentElement.style.setProperty('--brand-color', defaultColor);
-    document.documentElement.style.setProperty('--brand-color-rgb', `${r}, ${g}, ${b}`);
-    if (themeId === 'notebook') {
-      document.documentElement.style.setProperty('--brand-text', '#4A3B32');
-    } else if (themeId === 'pop') {
-      document.documentElement.style.setProperty('--brand-text', '#3E3A39');
-    } else if (themeId === 'midnight') {
-      document.documentElement.style.setProperty('--brand-text', '#FFFFFF');
-    }
+    applyThemeCssVariables(defaultColor, themeId);
 
     const updates: any = { 
       profileTheme: themeId,
@@ -489,7 +509,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
           container: 'bg-transparent',
           header: 'bg-transparent border-b border-[#EAE5D9]',
           card: 'bg-white rounded-[24px] border border-[#EAE5D9]',
-          font: 'font-sans',
+          font: '',
           accent: 'text-[#8C7A6B]',
           badge: 'bg-[#F3EFE4] text-[#4E3B2B] border border-[#EAE5D9] rounded-full px-2 py-0.5 text-[9px]',
           brandColor: '#6BA858'
@@ -519,7 +539,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
           container: 'bg-transparent',
           header: 'bg-transparent border-b border-[#3E3A39]/15',
           card: 'bg-white rounded-[22px] border-[2.5px] border-[#3E3A39]',
-          font: 'font-sans',
+          font: '',
           accent: 'text-[#7A736D]',
           badge: 'bg-[#FCEBC0] text-[#3E3A39] border-[1.5px] border-[#3E3A39] rounded-full px-2 py-0.5 text-[9px] font-black',
           brandColor: '#F6D27A'
@@ -588,7 +608,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
     }
   };
 
+  const openEditProfileModal = () => {
+    setEditName(user.displayName || '');
+    setEditPhoto(user.photoURL || '');
+    setEditMotto(user.motto || '');
+    setEditLocation(user.location || '');
+    setEditInterests(user.interests?.join('/') || '');
+    setIsEditingProfile(true);
+  };
+
   const handleColorSelect = async (color: string) => {
+    applyThemeCssVariables(color, activeThemeId);
     try {
       await updateDoc(doc(db, 'users', user.uid), {
         themeColor: color,
@@ -910,18 +940,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                 />
               </div>
               <button 
-                onClick={() => setIsEditingProfile(true)}
+                onClick={openEditProfileModal}
                 className={`absolute p-1.5 active:scale-95 transition-all z-30 ${
                   user.profileTheme === 'handdrawn' ? '-bottom-1 -right-1 rounded-none border-2 border-white text-white shadow-lg' : 
                   user.profileTheme === 'hipster' ? 'bottom-2 -right-2 bg-stone-700 rounded-none border-2 !border-stone-100 p-2 text-white shadow-lg' :
                   isNotebook ? '-bottom-1 -right-1 rounded-full border-2 text-[#4A3B32]' :
                   isPop ? '-bottom-1 -right-1 rounded-full border-2 text-[#3E3A39]' :
                   isMidnight ? '-bottom-1 -right-1 rounded-full border-2 border-white shadow-sm' :
-                  '-bottom-1 -right-1 rounded-full border-2 border-white text-white shadow-lg'
+                  '-bottom-1 -right-1 rounded-full border-2 border-white shadow-lg'
                 }`} 
                 style={{
                   backgroundColor: user.profileTheme === 'handdrawn' ? '#4B3F35' : (user.profileTheme === 'hipster' ? undefined : 'var(--brand-color)'),
-                  color: isMidnight ? 'var(--brand-text)' : undefined,
+                  color: user.profileTheme === 'handdrawn' || user.profileTheme === 'hipster' ? '#FFFFFF' : 'var(--brand-text)',
                   borderColor: isNotebook ? '#4A3B32' : isMidnight ? '#FFFFFF' : isPop ? '#3E3A39' : undefined,
                   boxShadow: isNotebook ? '1.5px 1.5px 0px #4A3B32' : isPop ? 'none' : undefined,
                 }}
@@ -973,7 +1003,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   }`}
                   style={
                     user.profileTheme === 'handdrawn'
-                      ? { color: 'var(--brand-color)' }
+                      ? { color: 'var(--brand-ink)' }
                       : isNotebook
                       ? { color: '#8B7768' }
                       : isMidnight
@@ -1077,28 +1107,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
         <div className={`grid ${user.profileTheme === 'handdrawn' ? 'grid-cols-2 gap-4' : isNotebook ? 'grid-cols-2 gap-3.5' : 'grid-cols-2 gap-3'}`}>
           <StatCard 
             index={0}
-            icon={<Award size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-amber-500' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-sky-400'} />} 
+            icon={<Award size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-ink)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-amber-500' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-sky-400'} />} 
             value={trips.length} 
             label="旅行足跡" 
             theme={activeThemeId}
           />
           <StatCard 
             index={1}
-            icon={<Calendar size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-rose-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-indigo-400'} />} 
+            icon={<Calendar size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-ink)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-rose-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-indigo-400'} />} 
             value={totalTravelDays} 
             label="累積旅遊天數" 
             theme={activeThemeId}
           />
           <StatCard 
             index={2}
-            icon={<MapPin size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-sky-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-emerald-400'} />} 
+            icon={<MapPin size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-ink)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-sky-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-emerald-400'} />} 
             value={topCityStat} 
             label="最常去的城市" 
             theme={activeThemeId}
           />
           <StatCard 
             index={3}
-            icon={<Wallet size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-color)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-emerald-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-rose-400'} />} 
+            icon={<Wallet size={18} style={isFilm || isY2k || isSapphire || isMidnight ? { color: 'var(--brand-ink)' } : isPop ? { color: '#3E3A39' } : isNotebook ? { color: '#4A3B32' } : undefined} className={user.profileTheme === 'handdrawn' ? 'text-emerald-400' : user.profileTheme === 'hipster' ? 'text-stone-400' : isFilm || isY2k || isPop || isSapphire || isMidnight || isNotebook ? '' : 'text-rose-400'} />} 
             value={`$${annualSpending.toLocaleString()}`} 
             label="個人年度消費" 
             theme={activeThemeId}
@@ -1129,6 +1159,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
               className={`w-full flex items-center gap-3 p-4 transition-colors ${
                 user.profileTheme === 'handdrawn' ? 'hover:bg-stone-50/50' : 
                 user.profileTheme === 'hipster' ? 'hover:bg-stone-50/50' :
+                isNotebook ? 'hover:bg-[#FAF7EE]/80' :
+                isPop ? 'hover:bg-[#F6F1E7]/70' :
                 isMidnight ? 'hover:bg-[#F7F4EB]/70' :
                 'hover:bg-black/[0.02]'
               }`}
@@ -1136,9 +1168,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
               <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
                 user.profileTheme === 'hipster' ? 'rounded-full' : ''
               }`} style={
-                isPop
+                isNotebook
+                  ? { backgroundColor: '#E1F1FA', border: '1.5px solid #4A3B32', color: '#4A3B32' }
+                  : isPop
                   ? { backgroundColor: '#FCEBC0', border: '1.5px solid #3E3A39', color: '#3E3A39' }
-                  : { backgroundColor: 'rgba(var(--brand-color-rgb), 0.15)', color: 'var(--brand-color)' }
+                  : { backgroundColor: 'rgba(var(--brand-color-rgb), 0.15)', color: 'var(--brand-ink)' }
               }>
                 <Award size={16} />
               </div>
@@ -1150,6 +1184,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                     ''
                   }`}
                   style={
+                    isNotebook ? { color: '#4A3B32' } :
                     isMidnight ? { color: '#4E3B2B' } :
                     isFilm ? { color: '#23201E' } :
                     isPop ? { color: '#3E3A39' } :
@@ -1163,6 +1198,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                     ''
                   }`}
                   style={
+                    isNotebook ? { color: '#8B7768' } :
                     isMidnight ? { color: '#8C7A6B' } :
                     isFilm ? { color: '#6B655E' } :
                     isPop ? { color: '#7A736D' } :
@@ -1177,6 +1213,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   ''
                 }`}
                 style={
+                  isNotebook ? { color: '#8B7768' } :
+                  isPop ? { color: '#7A736D' } :
                   isMidnight ? { color: '#8C7A6B' } :
                   isFilm ? { color: '#6B655E' } :
                   user.profileTheme !== 'handdrawn' && user.profileTheme !== 'hipster' ? { color: '#94A3B8' } : undefined
@@ -1184,7 +1222,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
               >
                 {profileThemes.find(t => t.id === (user.profileTheme || 'minimalist'))?.name || '極簡現代'}
               </span>
-              <ChevronRight size={14} className={`transition-transform ${showThemePicker ? 'rotate-90' : ''}`} style={{ color: isMidnight ? '#B5A492' : '#CBD5E1' }} />
+              <ChevronRight size={14} className={`transition-transform ${showThemePicker ? 'rotate-90' : ''}`} style={{ color: isNotebook ? '#4A3B32' : isPop ? '#3E3A39' : isMidnight ? '#B5A492' : '#CBD5E1' }} />
             </button>
             
             <AnimatePresence>
@@ -1195,7 +1233,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   exit={{ height: 0, opacity: 0 }}
                   className="overflow-hidden px-3.5 pb-4 shadow-inner"
                   style={
-                    isMidnight
+                    isNotebook
+                      ? { backgroundColor: '#FAF7EE', borderTop: '1.5px dashed rgba(74, 59, 50, 0.25)' }
+                      : isPop
+                      ? { backgroundColor: '#FFFCF6', borderTop: '2px solid #3E3A39' }
+                      : isMidnight
                       ? { backgroundColor: '#F7F4EB', borderTop: '1px solid #EAE5D9' }
                       : isFilm
                       ? { backgroundColor: '#F3EFE7', borderTop: '1px solid rgba(35, 32, 30, 0.12)' }
@@ -1444,6 +1486,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
               className={`w-full flex items-center gap-3 p-4 transition-colors ${
                 user.profileTheme === 'handdrawn' ? 'hover:bg-stone-50/50' : 
                 user.profileTheme === 'hipster' ? 'hover:bg-stone-50/50' :
+                isNotebook ? 'hover:bg-[#FAF7EE]/80' :
+                isPop ? 'hover:bg-[#F6F1E7]/70' :
                 isMidnight ? 'hover:bg-[#F7F4EB]/70' :
                 'hover:bg-black/[0.02]'
               }`}
@@ -1452,9 +1496,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                 user.profileTheme === 'hipster' ? 'rounded-full' : ''
               }`}
               style={
-                isPop
+                isNotebook
+                  ? { backgroundColor: '#FDF0CE', border: '1.5px solid #4A3B32', color: '#4A3B32' }
+                  : isPop
                   ? { backgroundColor: '#DCEFF7', border: '1.5px solid #3E3A39', color: '#3E3A39' }
-                  : { backgroundColor: 'rgba(var(--brand-color-rgb), 0.15)', color: 'var(--brand-color)' }
+                  : { backgroundColor: 'rgba(var(--brand-color-rgb), 0.15)', color: 'var(--brand-ink)' }
               }
               >
                 <Moon size={16} />
@@ -1467,6 +1513,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                     ''
                   }`}
                   style={
+                    isNotebook ? { color: '#4A3B32' } :
                     isMidnight ? { color: '#4E3B2B' } :
                     isFilm ? { color: '#23201E' } :
                     isPop ? { color: '#3E3A39' } :
@@ -1480,6 +1527,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                     ''
                   }`}
                   style={
+                    isNotebook ? { color: '#8B7768' } :
                     isMidnight ? { color: '#8C7A6B' } :
                     isFilm ? { color: '#6B655E' } :
                     isPop ? { color: '#7A736D' } :
@@ -1491,10 +1539,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                 className="w-4 h-4 rounded-full border"
                 style={{
                   backgroundColor: user.themeColor || activeThemeMeta.defaultColor,
-                  borderColor: isMidnight ? '#EAE5D9' : isPop ? '#3E3A39' : 'rgba(148, 163, 184, 0.35)',
+                  borderColor: isNotebook ? '#4A3B32' : isMidnight ? '#EAE5D9' : isPop ? '#3E3A39' : 'rgba(148, 163, 184, 0.35)',
                 }}
               />
-              <ChevronRight size={14} className={`transition-transform ${showColorPicker ? 'rotate-90' : ''}`} style={{ color: isMidnight ? '#B5A492' : '#CBD5E1' }} />
+              <ChevronRight size={14} className={`transition-transform ${showColorPicker ? 'rotate-90' : ''}`} style={{ color: isNotebook ? '#4A3B32' : isPop ? '#3E3A39' : isMidnight ? '#B5A492' : '#CBD5E1' }} />
             </button>
             
             <AnimatePresence>
@@ -1505,7 +1553,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                   exit={{ height: 0, opacity: 0 }}
                   className="overflow-hidden px-4 pb-4 shadow-inner"
                   style={
-                    isMidnight
+                    isNotebook
+                      ? { backgroundColor: '#FAF7EE', borderTop: '1.5px dashed rgba(74, 59, 50, 0.25)' }
+                      : isPop
+                      ? { backgroundColor: '#FFFCF6', borderTop: '2px solid #3E3A39' }
+                      : isMidnight
                       ? { backgroundColor: '#F7F4EB', borderTop: '1px solid #EAE5D9' }
                       : isFilm
                       ? { backgroundColor: '#F3EFE7', borderTop: '1px solid rgba(35, 32, 30, 0.12)' }
@@ -1526,8 +1578,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                           className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all border-2 ${isSelected ? 'shadow-sm' : 'border-transparent'}`}
                           style={
                             isSelected
-                              ? { borderColor: 'var(--brand-color)', backgroundColor: 'rgba(var(--brand-color-rgb), 0.09)' }
-                              : isMidnight
+                              ? { borderColor: isNotebook ? '#4A3B32' : isPop ? '#3E3A39' : 'var(--brand-color)', backgroundColor: 'rgba(var(--brand-color-rgb), 0.14)' }
+                              : isMidnight || isNotebook || isPop
                               ? { backgroundColor: '#FFFFFF' }
                               : undefined
                           }
@@ -1535,7 +1587,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
                           <div className="w-6 h-6 rounded-full shadow-sm" style={{ backgroundColor: color.value }} />
                           <span
                             className={`text-[9px] font-bold whitespace-nowrap ${user.profileTheme === 'hipster' ? 'font-hipster' : ''}`}
-                            style={{ color: isMidnight ? '#6B5847' : isFilm ? '#57534E' : '#64748B' }}
+                            style={{ color: isNotebook ? '#4A3B32' : isPop ? '#3E3A39' : isMidnight ? '#6B5847' : isFilm ? '#57534E' : '#64748B' }}
                           >{color.name}</span>
                         </button>
                       );
@@ -1633,8 +1685,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, trips }) => {
 
               <button 
                 onClick={handleUpdateProfile}
-                className="w-full py-4 text-white text-sm font-black rounded-2xl shadow-lg active:scale-95 transition-all mt-6"
-                style={{ backgroundColor: 'var(--brand-color)' }}
+                className="w-full py-4 text-sm font-black rounded-2xl shadow-lg active:scale-95 transition-all mt-6"
+                style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
               >
                 儲存修改
               </button>
@@ -1892,7 +1944,7 @@ const StatCard: React.FC<{ icon: React.ReactNode, value: string | number, label:
 };
 
 const SettingItem: React.FC<{ icon: React.ReactNode, label: string, subLabel: string, color?: string, onClick?: () => void, isLast?: boolean, theme?: string }> = ({ icon, label, subLabel, color, onClick, isLast, theme }) => {
-  const fontClass = theme === 'hipster' ? 'font-hipster' : theme === 'handdrawn' ? 'font-handdrawn' : theme === 'notebook' ? 'font-notebook' : 'font-sans';
+  const fontClass = theme === 'hipster' ? 'font-hipster' : theme === 'handdrawn' ? 'font-handdrawn' : theme === 'notebook' ? 'font-notebook' : theme === 'midnight' || theme === 'pop' ? '' : 'font-sans';
   const isMidnight = theme === 'midnight';
   const isFilm = theme === 'film';
   const isPop = theme === 'pop';
@@ -1954,7 +2006,7 @@ const SettingItem: React.FC<{ icon: React.ReactNode, label: string, subLabel: st
             ''
           }`}
           style={
-            theme === 'handdrawn' ? { color: 'var(--brand-color)' } :
+            theme === 'handdrawn' ? { color: 'var(--brand-ink)' } :
             isNotebook ? { color: '#8B7768' } :
             isMidnight ? { color: '#8C7A6B' } :
             isFilm ? { color: '#6B655E' } :

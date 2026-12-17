@@ -1,7 +1,6 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { TodoItem, Member } from '../types';
-import { User } from 'firebase/auth';
+import { TodoItem, Member, UserProfile } from '../types';
 import { Check, Plus, ShoppingBasket, ShoppingBag, Trash2, MapPin, Image as ImageIcon, Camera, X, Loader2, Users } from 'lucide-react';
 import { db } from '../services/firebase';
 import { collection, query, onSnapshot, addDoc, updateDoc, doc, deleteDoc, orderBy, serverTimestamp } from 'firebase/firestore';
@@ -12,7 +11,7 @@ import { compressImageToWebP, cropImageToCanvas } from '../utils/imageToWebp';
 interface PlanningViewProps {
   members: Member[];
   tripId: string;
-  currentUser: User;
+  currentUser: UserProfile;
   theme?: string;
   isReadOnly?: boolean;
 }
@@ -50,6 +49,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
         maxHeight: 1200,
         quality: 0.8,
       });
+      if (!compressed) return;
       setNewItemImage(compressed);
       setImageToCrop(null);
     } catch (err) {
@@ -141,6 +141,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
@@ -211,8 +212,8 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
                   type="button"
                   onClick={handleCropSave}
                   disabled={isCropping}
-                  className="flex-[2] py-4 text-white rounded-2xl font-black text-sm shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2"
-                  style={{ backgroundColor: 'var(--brand-color)' }}
+                  className="flex-[2] py-4 rounded-2xl font-black text-sm shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2"
+                  style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
                 >
                   {isCropping ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />} 
                   確認裁切
@@ -265,7 +266,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
           ) : (
             <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
               <div className="p-2 rounded-xl" style={{ backgroundColor: 'rgba(var(--brand-color-rgb), 0.15)' }}>
-                <ShoppingBag size={20} style={{ color: 'var(--brand-color)' }} />
+                <ShoppingBag size={20} style={{ color: 'var(--brand-ink)' }} />
               </div>
               購物清單
             </h2>
@@ -277,12 +278,12 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
             className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all ${
               theme === 'notebook'
                 ? 'border-2 border-[#4A3B32] text-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]'
-                : 'text-white shadow-lg'
+                : 'shadow-lg'
             }`}
             style={
               theme === 'notebook'
-                ? { backgroundColor: 'var(--brand-color)' }
-                : { backgroundColor: 'var(--brand-color)', boxShadow: '0 10px 15px -3px rgba(var(--brand-color-rgb), 0.3)' }
+                ? { backgroundColor: 'var(--brand-color)', color: '#4A3B32' }
+                : { backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)', boxShadow: '0 10px 15px -3px rgba(var(--brand-color-rgb), 0.3)' }
             }
           >
             <Plus size={24} strokeWidth={3} />
@@ -427,7 +428,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
                             ? { backgroundColor: '#FAF7EE', color: '#4A3B32' }
                             : {
                                 backgroundColor: 'rgba(var(--brand-color-rgb), 0.12)',
-                                color: 'var(--brand-color)'
+                                color: 'var(--brand-ink)'
                               }
                         }
                       >
@@ -565,7 +566,7 @@ export const PlanningView: React.FC<PlanningViewProps> = ({ members, tripId, cur
 
                 <button 
                   type="submit"
-                  className="w-full py-4 text-white text-sm font-black rounded-2xl shadow-lg active:scale-95 transition-all mt-4"
+                  className="w-full py-4 text-sm font-black rounded-2xl shadow-lg active:scale-95 transition-all mt-4"
                   style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
                 >
                   加入清單

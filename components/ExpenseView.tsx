@@ -85,6 +85,10 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
   const [expenses, setExpenses] = useState<Expense[]>([]);
   
   const [rates, setRates] = useState<Record<string, number>>({});
+  const ratesRef = useRef<Record<string, number>>({});
+  useEffect(() => {
+    ratesRef.current = rates;
+  }, [rates]);
   const initialSettingCurrency = CURRENCIES.includes(defaultCurrency) ? defaultCurrency : 'JPY';
   const [settingCurrency, setSettingCurrency] = useState<string>(initialSettingCurrency);
   const [localRateStr, setLocalRateStr] = useState<string>(DEFAULT_RATES[initialSettingCurrency]?.toString() || '1');
@@ -121,13 +125,9 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
   const [manuallyEditedIds, setManuallyEditedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    if (members.length > 0 && !payer) {
-        const found = members.find(m => m.id === currentUser?.uid);
-        if (found) {
-            setPayer(found.id);
-        } else {
-            setPayer(members[0].id);
-        }
+    if (members.length > 0 && (!payer || !members.some(m => m.id === payer))) {
+      const found = members.find(m => m.id === currentUser?.uid);
+      setPayer(found ? found.id : members[0].id);
     }
   }, [members, payer, currentUser]);
   const [selectedSplits, setSelectedSplits] = useState<string[]>([]);
@@ -232,18 +232,25 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
         roundedSum += val;
       });
 
-      const diff = Math.round((finalTotal - roundedSum) * factor) / factor;
-      if (Math.abs(diff) > 0 && entries.length > 0) {
-        let maxUid = entries[0][0];
-        let maxVal = finalCustomSplits[maxUid] ?? 0;
-        entries.forEach(([uid]) => {
-          const v = finalCustomSplits[uid] ?? 0;
-          if (v > maxVal) {
-            maxVal = v;
-            maxUid = uid;
+      let remainingDiff = Math.round((finalTotal - roundedSum) * factor) / factor;
+      if (Math.abs(remainingDiff) > 0 && entries.length > 0) {
+        const sortedIds = entries
+          .map(([uid]) => uid)
+          .sort((a, b) => (finalCustomSplits[b] ?? 0) - (finalCustomSplits[a] ?? 0));
+
+        if (remainingDiff > 0) {
+          const topUid = sortedIds[0];
+          finalCustomSplits[topUid] = Math.round(((finalCustomSplits[topUid] ?? 0) + remainingDiff) * factor) / factor;
+        } else {
+          let toDeduct = Math.abs(remainingDiff);
+          for (const uid of sortedIds) {
+            if (toDeduct <= 0) break;
+            const currentVal = finalCustomSplits[uid] ?? 0;
+            const deduction = Math.min(currentVal, toDeduct);
+            finalCustomSplits[uid] = Math.max(0, Math.round((currentVal - deduction) * factor) / factor);
+            toDeduct = Math.round((toDeduct - deduction) * factor) / factor;
           }
-        });
-        finalCustomSplits[maxUid] = Math.max(0, Math.round((finalCustomSplits[maxUid] + diff) * factor) / factor);
+        }
       }
     }
 
@@ -307,7 +314,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
   const handleRateChange = async (newVal: string) => {
     setLocalRateStr(newVal);
     const rate = parseFloat(newVal);
-    if (!isNaN(rate)) {
+    if (Number.isFinite(rate) && rate > 0) {
         await setDoc(doc(db, 'trips', tripId, 'config', 'settings'), { 
           rates: { 
             ...rates, 
@@ -351,7 +358,11 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
 
     let manualSum = 0;
     newManuallyEdited.forEach((id: string) => {
-      manualSum += parseFloat(newSplits[id] || '0');
+      if (!selectedSplits.includes(id)) return;
+      const parsed = parseFloat(newSplits[id] || '0');
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        manualSum += parsed;
+      }
     });
 
     const others = selectedSplits.filter(id => !newManuallyEdited.has(id));
@@ -374,7 +385,11 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
        if (others.length > 0) {
          let manualSum = 0;
          manuallyEditedIds.forEach(id => {
-           manualSum += parseFloat(customSplits[id] || '0');
+           if (!selectedSplits.includes(id)) return;
+           const parsed = parseFloat(customSplits[id] || '0');
+           if (Number.isFinite(parsed) && parsed >= 0) {
+             manualSum += parsed;
+           }
          });
          const remaining = Math.max(0, totalAmount - manualSum);
          const sharePerOther = remaining / others.length;
@@ -391,7 +406,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
          if (changed) setCustomSplits(newSplits);
        }
     }
-  }, [amountInput, splitMode, selectedSplits.length, manuallyEditedIds]);
+  }, [amountInput, splitMode, selectedSplits, manuallyEditedIds]);
 
   // 新增分類的處理函式
   const handleAddNewCategory = async (e: React.MouseEvent) => {
@@ -409,11 +424,21 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
     setNewCatName('');
   };
 
+  const prevMembersLenRef = useRef<number>(members.length);
   useEffect(() => {
     if (members.length > 0 && selectedSplits.length === 0) {
       setSelectedSplits(members.map(m => m.id));
     }
-  }, [members]);
+    if (prevMembersLenRef.current === 0 && members.length > 0 && !editingId) {
+      const allIds = members.map(m => m.id);
+      setDraftItems(prev =>
+        prev.map(item =>
+          item.splitWithIds.length === 0 ? { ...item, splitWithIds: [...allIds] } : item
+        )
+      );
+    }
+    prevMembersLenRef.current = members.length;
+  }, [members, editingId]);
 
   useEffect(() => {
     const q = query(collection(db, 'trips', tripId, 'expenses'), orderBy('date', 'desc'));
@@ -442,23 +467,37 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
         }
         if (!data.currency) data.currency = 'TWD';
 
+        const numericAmount = Number(data.amount);
+        data.amount = Number.isFinite(numericAmount) ? numericAmount : 0;
+
+        if (data.amountTWD === undefined || data.amountTWD === null || !Number.isFinite(Number(data.amountTWD))) {
+          const fallbackRate = ratesRef.current[data.currency] || DEFAULT_RATES[data.currency] || 1;
+          data.amountTWD = data.currency === 'TWD'
+            ? Math.round(data.amount)
+            : Math.round(data.amount * fallbackRate);
+        } else {
+          data.amountTWD = Number(data.amountTWD);
+        }
+
         // Dynamic Legacy ID Mapping
         members.forEach(m => {
           if (m.legacyIds && m.legacyIds.length > 0) {
             m.legacyIds.forEach(lId => {
               if (data.payerId === lId) data.payerId = m.id;
-              if (data.splitWithIds) {
-                data.splitWithIds = data.splitWithIds.map((id: string) => id === lId ? m.id : id);
+              if (Array.isArray(data.splitWithIds)) {
+                data.splitWithIds = Array.from(new Set(data.splitWithIds.map((id: string) => id === lId ? m.id : id)));
               }
               if (data.customSplits && data.customSplits[lId] !== undefined) {
-                data.customSplits[m.id] = data.customSplits[lId];
+                const existing = Number(data.customSplits[m.id]) || 0;
+                const legacyVal = Number(data.customSplits[lId]) || 0;
+                data.customSplits[m.id] = existing + legacyVal;
                 delete data.customSplits[lId];
               }
               if (Array.isArray(data.items)) {
                 data.items = data.items.map((item: any) => ({
                   ...item,
                   splitWithIds: Array.isArray(item.splitWithIds)
-                    ? item.splitWithIds.map((id: string) => id === lId ? m.id : id)
+                    ? Array.from(new Set(item.splitWithIds.map((id: string) => id === lId ? m.id : id)))
                     : [],
                 }));
               }
@@ -558,7 +597,12 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
         let sum = 0;
         finalCustomSplits = {};
         for (const id of selectedSplits) {
-          const val = parseFloat(customSplits[id] || '0');
+          const rawStr = (customSplits[id] ?? '').trim();
+          const val = rawStr === '' ? 0 : parseFloat(rawStr);
+          if (!Number.isFinite(val) || val < 0) {
+            setFormError('自定義分帳金額必須為大於或等於 0 的有效數字！');
+            return;
+          }
           finalCustomSplits[id] = val;
           sum += val;
         }
@@ -821,6 +865,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
       const stringifiedSplits: Record<string, string> = {};
       Object.entries(exp.customSplits).forEach(([id, val]) => { stringifiedSplits[id] = val.toString(); });
       setCustomSplits(stringifiedSplits);
+      setManuallyEditedIds(new Set(Object.keys(exp.customSplits)));
       setDraftItems([makeBlankDraftItem(members.map(m => m.id))]);
       setAdjustmentType('none'); setAdjustmentAmountStr(''); setAdjustmentLabel(''); setAdjustmentPercent(null);
     } else {
@@ -856,7 +901,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
               style={
                 theme === 'notebook'
                   ? (activeSubTab === 'list' ? { backgroundColor: 'var(--brand-color)', color: '#4A3B32' } : undefined)
-                  : { color: activeSubTab === 'list' ? 'var(--brand-color)' : undefined }
+                  : { color: activeSubTab === 'list' ? 'var(--brand-ink)' : undefined }
               }
             >
               支出明細
@@ -875,7 +920,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
               style={
                 theme === 'notebook'
                   ? (activeSubTab === 'settle' ? { backgroundColor: 'var(--brand-color)', color: '#4A3B32' } : undefined)
-                  : { color: activeSubTab === 'settle' ? 'var(--brand-color)' : undefined }
+                  : { color: activeSubTab === 'settle' ? 'var(--brand-ink)' : undefined }
               }
             >
               結算 & 統計
@@ -915,7 +960,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                       ? 'w-10 h-10 rounded-xl shadow-active'
                       : theme === 'notebook'
                       ? 'w-10 h-10 rounded-xl border-2 border-[#4A3B32] shadow-[2px_2px_0px_#4A3B32]'
-                      : 'p-2.5 rounded-xl text-white shadow-active'
+                      : 'p-2.5 rounded-xl shadow-active'
                   }`} 
                   style={{ backgroundColor: 'var(--brand-color)', color: theme === 'notebook' ? '#4A3B32' : 'var(--brand-text)' }}
                   >
@@ -1687,7 +1732,6 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                     <div>
                         <label className="text-[8px] font-black text-slate-300 uppercase tracking-widest mb-2 block ml-1">誰付錢？</label>
                         <div className="grid grid-cols-5 gap-2">{members.map(m => (<button key={m.id} onClick={() => setPayer(m.id)} className={`flex flex-col items-center gap-1 transition-all ${payer === m.id ? 'scale-105' : 'opacity-40 grayscale'}`}><div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center p-0.5 ${payer === m.id ? 'border-sky-400 shadow-active' : 'border-white bg-white shadow-xs'}`}><img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} className="w-full h-full rounded-full object-cover" /></div><span className={`text-[8px] font-bold truncate w-full text-center ${payer === m.id ? 'text-sky-400' : 'text-slate-500'}`}>{m.name}</span></button>))}</div>
-                        {members.length > 0 && !members.find(m => m.id === payer) && setPayer(members[0].id)}
                     </div>
 
                     <div className="space-y-3">
@@ -1867,11 +1911,13 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                                         key={opt.id}
                                         type="button"
                                         onClick={() => {
-                                          setAdjustmentType(opt.id);
-                                          setAdjustmentPercent(null);
-                                          if (opt.id === 'none') {
-                                            setAdjustmentAmountStr('');
+                                          if (opt.id !== adjustmentType) {
+                                            setAdjustmentType(opt.id);
+                                            setAdjustmentPercent(null);
                                             setAdjustmentLabel('');
+                                            if (opt.id === 'none') {
+                                              setAdjustmentAmountStr('');
+                                            }
                                           }
                                         }}
                                         className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all whitespace-nowrap ${
@@ -1972,8 +2018,19 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                                   return (
                                       <div key={m.id} className={`flex items-center gap-3 p-2 rounded-xl border transition-all ${isSel ? 'bg-white border-sky-100 shadow-sm' : 'bg-slate-50/50 border-transparent opacity-40 grayscale'}`}>
                                           <button type="button" onClick={() => {
-                                              if (isSel) { if (selectedSplits.length > 1) setSelectedSplits(selectedSplits.filter(s => s !== m.id)); } 
-                                              else setSelectedSplits([...selectedSplits, m.id]);
+                                              if (isSel) {
+                                                if (selectedSplits.length > 1) {
+                                                  setSelectedSplits(selectedSplits.filter(s => s !== m.id));
+                                                  setManuallyEditedIds(prev => {
+                                                    if (!prev.has(m.id)) return prev;
+                                                    const next = new Set(prev);
+                                                    next.delete(m.id);
+                                                    return next;
+                                                  });
+                                                }
+                                              } else {
+                                                setSelectedSplits([...selectedSplits, m.id]);
+                                              }
                                           }} className="flex items-center gap-2 flex-1 min-w-0">
                                               <div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center p-0.5 relative ${isSel ? 'border-sky-400 shadow-active' : 'border-white shadow-xs'}`}>
                                                   <img src={m.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.id}`} className="w-full h-full rounded-full object-cover" alt={m.name} />
@@ -2039,7 +2096,7 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({ members, tripId, curre
                       type="button"
                       onClick={handleSave} 
                       disabled={isSaving}
-                      className={`flex-1 py-4 text-white text-base font-bold rounded-2xl shadow-active active:scale-95 transition-all flex items-center justify-center gap-2 ${isSaving ? 'opacity-70 cursor-not-allowed' : ''}`} 
+                      className={`flex-1 py-4 text-base font-bold rounded-2xl shadow-active active:scale-95 transition-all flex items-center justify-center gap-2 ${isSaving ? 'opacity-70 cursor-not-allowed' : ''}`} 
                       style={{ backgroundColor: 'var(--brand-color)', color: 'var(--brand-text)' }}
                     >
                       {isSaving && <Clock size={18} className="animate-spin" />}

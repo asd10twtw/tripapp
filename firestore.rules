@@ -162,7 +162,12 @@ service cloud.firestore {
         allow read: if isSignedIn(); 
         allow create, update: if (isTripMember(tripId) || isTripOwner(tripId) || isAdmin() || (request.auth.uid == memberId)) && 
                                isValidMember(incoming());
-        allow delete: if isTripOwner(tripId) || (request.auth.uid == memberId) || isAdmin();
+        allow delete: if !(get(/databases/$(database)/documents/trips/$(tripId)) != null && get(/databases/$(database)/documents/trips/$(tripId)).data.get('ownerUid', '') == memberId) && (
+          isTripOwner(tripId) ||
+          (request.auth.uid == memberId) ||
+          isAdmin() ||
+          (isTripMember(tripId) && memberId.matches('^(temp.*|m[0-9]+)$'))
+        );
       }
 
       // Action Collections

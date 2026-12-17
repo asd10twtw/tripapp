@@ -166,38 +166,41 @@ const layoutDayStops = (
       timeWidth = ctx.measureText(timeText).width + 5;
     }
 
-    ctx.font = chipFont;
-    const maxNameWidth = Math.max(80, maxLineWidth - chipPadX * 2 - timeWidth);
-    const displayLabel = truncateText(ctx, nameText, maxNameWidth);
-    const labelWidth = ctx.measureText(displayLabel).width;
-    const chipWidth = Math.min(maxLineWidth, chipPadX * 2 + timeWidth + labelWidth);
-
-    const stopToken: FlowToken = {
-      type: 'stop',
-      label: displayLabel,
-      time: timeText || undefined,
-      style,
-      width: chipWidth,
+    const buildStopToken = (maxAllowedWidth: number): FlowToken => {
+      ctx.font = chipFont;
+      const maxNameWidth = Math.max(40, maxAllowedWidth - chipPadX * 2 - timeWidth);
+      const displayLabel = truncateText(ctx, nameText, maxNameWidth);
+      const labelWidth = ctx.measureText(displayLabel).width;
+      const chipWidth = Math.min(maxAllowedWidth, chipPadX * 2 + timeWidth + labelWidth);
+      return {
+        type: 'stop',
+        label: displayLabel,
+        time: timeText || undefined,
+        style,
+        width: chipWidth,
+      };
     };
 
+    const stopToken = buildStopToken(maxLineWidth);
+
     const needsArrow = idx > 0;
-    const neededWidth = currentLine.length === 0 ? chipWidth : (needsArrow ? arrowWidth : 0) + chipWidth;
+    const neededWidth = currentLine.length === 0 ? stopToken.width : (needsArrow ? arrowWidth : 0) + stopToken.width;
 
     if (currentLine.length > 0 && currentWidth + neededWidth > maxLineWidth) {
-      // Attach trailing arrow if it fits, or start fresh line with arrow
       lines.push(currentLine);
+      const wrappedToken = buildStopToken(Math.max(80, maxLineWidth - arrowWidth));
       currentLine = [
         { type: 'arrow', label: '→', width: arrowWidth },
-        stopToken,
+        wrappedToken,
       ];
-      currentWidth = arrowWidth + chipWidth;
+      currentWidth = arrowWidth + wrappedToken.width;
     } else {
       if (currentLine.length > 0 && needsArrow) {
         currentLine.push({ type: 'arrow', label: '→', width: arrowWidth });
         currentWidth += arrowWidth;
       }
       currentLine.push(stopToken);
-      currentWidth += chipWidth;
+      currentWidth += stopToken.width;
     }
   });
 
@@ -212,9 +215,16 @@ const hasFlightData = (leg?: FlightLegInfo) =>
   Boolean(leg && (leg.from || leg.to || leg.flightNo || leg.time || leg.arrivalTime));
 
 const formatDateRange = (startDate: string, endDate: string) => {
-  const start = startDate ? startDate.replace(/-/g, '.') : '';
+  const startParts = startDate ? startDate.split('-') : [];
   const endParts = endDate ? endDate.split('-') : [];
-  const end = endParts.length === 3 ? `${endParts[1]}.${endParts[2]}` : endDate;
+  const start = startDate ? startDate.replace(/-/g, '.') : '';
+  const sameYear = startParts.length === 3 && endParts.length === 3 && startParts[0] === endParts[0];
+  const end =
+    endParts.length === 3
+      ? sameYear
+        ? `${endParts[1]}.${endParts[2]}`
+        : `${endParts[0]}.${endParts[1]}.${endParts[2]}`
+      : endDate;
   if (start && end) return `${start} - ${end}`;
   return start || end || '';
 };
@@ -417,18 +427,20 @@ export async function exportItineraryPoster(options: ExportPosterOptions): Promi
       ctx.font = `800 10.5px ${FONT_FAMILY}`;
       ctx.fillText(label, colX + 10, cursorY + 26);
 
-      if (leg?.flightNo) {
-        ctx.fillStyle = '#64748B';
-        ctx.font = `800 11.5px ${FONT_FAMILY}`;
-        ctx.fillText(leg.flightNo, colX + 70, cursorY + 26);
-      }
-
+      let baggageWidth = 0;
       if (leg?.baggageWeight) {
         ctx.fillStyle = '#94A3B8';
         ctx.font = `700 10.5px ${FONT_FAMILY}`;
-        const bagText = `🧳 ${leg.baggageWeight}kg`;
-        const bw = ctx.measureText(bagText).width;
-        ctx.fillText(bagText, colX + colW - bw, cursorY + 26);
+        const bagText = truncateText(ctx, `🧳 ${leg.baggageWeight}kg`, Math.max(48, colW - 72));
+        baggageWidth = ctx.measureText(bagText).width;
+        ctx.fillText(bagText, colX + colW - baggageWidth, cursorY + 26);
+      }
+
+      if (leg?.flightNo) {
+        ctx.fillStyle = '#64748B';
+        ctx.font = `800 11.5px ${FONT_FAMILY}`;
+        const maxFlightNoWidth = Math.max(36, colW - 70 - (baggageWidth > 0 ? baggageWidth + 8 : 0));
+        ctx.fillText(truncateText(ctx, leg.flightNo, maxFlightNoWidth), colX + 70, cursorY + 26);
       }
 
       // Route
@@ -436,7 +448,7 @@ export async function exportItineraryPoster(options: ExportPosterOptions): Promi
       const to = leg?.to || '---';
       ctx.fillStyle = '#1E293B';
       ctx.font = `900 20px ${FONT_FAMILY}`;
-      ctx.fillText(`${from}  ✈  ${to}`, colX, cursorY + 58);
+      ctx.fillText(truncateText(ctx, `${from}  ✈  ${to}`, colW), colX, cursorY + 58);
 
       // Times
       const timeStr = [leg?.time || '--:--', leg?.arrivalTime ? `→ ${leg.arrivalTime}` : '']
@@ -444,7 +456,7 @@ export async function exportItineraryPoster(options: ExportPosterOptions): Promi
         .join(' ');
       ctx.fillStyle = '#64748B';
       ctx.font = `700 12px ${FONT_FAMILY}`;
-      ctx.fillText(timeStr, colX, cursorY + 84);
+      ctx.fillText(truncateText(ctx, timeStr, colW), colX, cursorY + 84);
     };
 
     const colW = (INNER_W - 28) / 2;

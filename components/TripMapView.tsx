@@ -9,6 +9,7 @@ import { db } from '../services/firebase';
 
 interface TripMapViewProps {
   tripId: string;
+  tripCity?: string;
   events: ScheduleEvent[];
   selectedDate: string;
   startDate: string;
@@ -132,6 +133,7 @@ const buildSafePopupElement = (event: ScheduleEvent, color: string) => {
 
 export const TripMapView: React.FC<TripMapViewProps> = ({
   tripId,
+  tripCity,
   events,
   selectedDate,
   startDate,
@@ -195,19 +197,39 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
 
     if (dayRouteEvents.length < 2) return null;
 
-    const stops = dayRouteEvents.slice(0, 10).map((ev) => {
-      if (
-        ev.coordinates &&
-        typeof ev.coordinates.lat === 'number' &&
-        typeof ev.coordinates.lng === 'number'
-      ) {
-        return `${ev.coordinates.lat},${ev.coordinates.lng}`;
-      }
-      return encodeURIComponent(ev.address?.trim() || ev.location.trim());
-    });
+    const primaryCity = (tripCity || '').split(/[+/,，、]+/)[0]?.trim() || '';
+    const stops = dayRouteEvents
+      .slice(0, 10)
+      .map((ev) => {
+        if (
+          ev.coordinates &&
+          typeof ev.coordinates.lat === 'number' &&
+          typeof ev.coordinates.lng === 'number'
+        ) {
+          return `${ev.coordinates.lat},${ev.coordinates.lng}`;
+        }
+        const text = (ev.address?.trim() || ev.location?.trim() || '').trim();
+        if (!text) return '';
+        if (primaryCity && !text.toLowerCase().includes(primaryCity.toLowerCase())) {
+          return `${text} ${primaryCity}`;
+        }
+        return text;
+      })
+      .filter(Boolean);
 
-    return `https://www.google.com/maps/dir/${stops.join('/')}`;
-  }, [events, selectedDate]);
+    if (stops.length < 2) return null;
+
+    const params = new URLSearchParams({
+      api: '1',
+      origin: stops[0],
+      destination: stops[stops.length - 1],
+    });
+    if (stops.length > 2) {
+      params.set('waypoints', stops.slice(1, -1).join('|'));
+    }
+
+    return `https://www.google.com/maps/dir/?${params.toString()}`;
+  }, [events, selectedDate, tripCity]);
 
   const selectedEvent = useMemo(
     () => filteredEvents.find((e) => e.id === selectedEventId) || null,
@@ -218,10 +240,13 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
     if (selectedDate === 'PRE_TRIP') return '行前準備';
 
     try {
-      const start = new Date(startDate);
-      const current = new Date(selectedDate);
+      const start = new Date(`${startDate}T00:00:00`);
+      const current = new Date(`${selectedDate}T00:00:00`);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(current.getTime())) {
+        return selectedDate;
+      }
       const diffTime = current.getTime() - start.getTime();
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+      const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1;
       const dateStr = `${current.getMonth() + 1}/${current.getDate()}`;
       return `Day ${diffDays} · ${dateStr}`;
     } catch {
@@ -288,7 +313,7 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
     };
   }, []);
 
-  // Sync markers and polyline whenever filteredEvents or selectedEventId changes
+  // Sync markers and polyline whenever filteredEvents or selectedDate changes
   useEffect(() => {
     const map = mapRef.current;
     const layerGroup = markersLayerRef.current;
@@ -310,12 +335,11 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
       latLngs.push(pos);
 
       const color = getCategoryHex(event.category);
-      const isSelected = event.id === selectedEventId;
 
       const marker = L.marker(pos, {
-        icon: createNumberedPinIcon(index, color, isSelected),
+        icon: createNumberedPinIcon(index, color, false),
         draggable: true,
-        zIndexOffset: isSelected ? 1000 : index,
+        zIndexOffset: index,
       });
 
       marker.bindPopup(buildSafePopupElement(event, color), {
@@ -334,10 +358,6 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
 
       marker.addTo(layerGroup);
       markersByIdRef.current.set(event.id, marker);
-
-      if (isSelected) {
-        marker.openPopup();
-      }
     });
 
     if (latLngs.length > 1) {
@@ -360,7 +380,22 @@ export const TripMapView: React.FC<TripMapViewProps> = ({
         map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
       }
     }
-  }, [filteredEvents, selectedEventId, selectedDate, handleMarkerDragEnd]);
+  }, [filteredEvents, selectedDate, handleMarkerDragEnd]);
+
+  // Update selected marker icon & popup in place without rebuilding markers (keeps flyTo smooth)
+  useEffect(() => {
+    filteredEvents.forEach((event, index) => {
+      const marker = markersByIdRef.current.get(event.id);
+      if (!marker) return;
+      const color = getCategoryHex(event.category);
+      const isSelected = event.id === selectedEventId;
+      marker.setIcon(createNumberedPinIcon(index, color, isSelected));
+      marker.setZIndexOffset(isSelected ? 1000 : index);
+      if (isSelected) {
+        marker.openPopup();
+      }
+    });
+  }, [selectedEventId, filteredEvents]);
 
   // Reset selected event when switching dates
   useEffect(() => {
