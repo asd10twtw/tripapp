@@ -1,5 +1,5 @@
 
-const CACHE_NAME = 'gogotrip-v6';
+const CACHE_NAME = 'gogotrip-v7';
 const ASSETS = [
   '/',
   '/index.html',
@@ -43,7 +43,13 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(event.request))
+        .catch(async () => {
+          return (
+            (await caches.match(event.request)) ||
+            (await caches.match('/index.html')) ||
+            (await caches.match('/'))
+          );
+        })
     );
   } else {
     event.respondWith(
